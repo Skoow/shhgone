@@ -6,6 +6,8 @@ import 'moteur.dart' show Action;
 abstract interface class MediaAppel {
   /// Ce que le média dit : au moteur, ou `voix`, la force du son reçu, de 0 à 1.
   set entend(void Function(Action) f);
+
+  /// Ce qui suit un ordre en redit `ik`, `identite` et `paire` tels quels.
   Future<void> fais(Action ordre);
   Future<void> hautParleur(bool oui);
 }

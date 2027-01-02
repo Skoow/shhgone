@@ -10,11 +10,78 @@ import 'appels.dart' show LigneAppel;
 /// Le moteur ne garde pas un message parti ou reçu avec une demande. Heures en ms ; [fin] : effacement ; [ouvert] : une réponse l'a suivi.
 typedef Premier = ({bool moi, int heure, String texte, int fin, bool ouvert});
 
-/// Ce que les écrans gardent sur cet appareil seulement ; le moteur le scelle avec le reste.
+T? _nom<T extends Enum>(List<T> l, Object? n) => l.where((x) => x.name == n).firstOrNull;
+
+Map<String, T> _carte<T>(Object? m) => {
+  if (m is Map)
+    for (final MapEntry(:key, :value) in m.entries)
+      if (key is String && value is T) key: value,
+};
+
+/// Illisible : vide.
+Map<Object?, Object?> _objet(String json) {
+  try {
+    final v = jsonDecode(json);
+    return v is Map ? v : const {};
+  } on FormatException {
+    return const {};
+  }
+}
+
+/// Les réglages de l'app, les mêmes pour toutes les identités ; sur cet appareil seulement.
+class Communs {
+  Communs();
+
+  Reglages reglages = const Reglages();
+
+  /// Couleur choisie, par identité ajoutée ; '' : la première.
+  final couleurs = <String, int>{};
+
+  /// « Ne pas déranger », en ms ; rien : arrêté.
+  int? silence;
+
+  /// Ce qui ne se comprend pas reprend sa valeur par défaut.
+  Communs.lis(String json) {
+    final v = _objet(json);
+    final r = _carte<Object>(v['reglages']), b = _carte<bool>(r['bascules']), c = _carte<int>(r['choix']);
+    final calme = r['calme'];
+    reglages = Reglages(
+      teinte: _nom(Teinte.values, r['teinte']) ?? Teinte.minuit,
+      jour: _nom(Jour.values, r['jour']) ?? Jour.auto,
+      police: r['police'] is String ? r['police']! as String : 'Onest',
+      bascules: {for (final k in Cle.values) k: ?b[k.name]},
+      choix: {
+        for (final k in Choix.values)
+          if (c[k.name] case final i? when i >= 0 && i < k.valeurs.length) k: i,
+      },
+      calme: calme is List && calme.length == 2 && calme.every((x) => x is int)
+          ? (calme[0] as int, calme[1] as int)
+          : const Reglages().calme,
+    );
+    couleurs.addAll(_carte(v['couleurs']));
+    if (v['silence'] case final int t) silence = t;
+  }
+
+  Uint8List enOctets() => utf8.encode(
+    jsonEncode({
+      'reglages': {
+        'teinte': reglages.teinte.name,
+        'jour': reglages.jour.name,
+        'police': reglages.police,
+        'bascules': {for (final e in reglages.bascules.entries) e.key.name: e.value},
+        'choix': {for (final e in reglages.choix.entries) e.key.name: e.value},
+        'calme': [reglages.calme.$1, reglages.calme.$2],
+      },
+      'couleurs': couleurs,
+      'silence': ?silence,
+    }),
+  );
+}
+
+/// Ce que les écrans gardent d'une identité, sur cet appareil seulement ; le moteur le scelle avec le reste.
 class Local {
   Local();
 
-  Reglages reglages = const Reglages();
   List<Categorie> categories = const [
     Categorie('Conversations', auto: TypeAuto.personnes),
     Categorie('Groupes', auto: TypeAuto.groupes),
@@ -35,34 +102,7 @@ class Local {
 
   /// Illisible ou d'une version à venir : ce qui ne se comprend pas reprend sa valeur par défaut.
   Local.lis(String json) {
-    final Object? v;
-    try {
-      v = jsonDecode(json);
-    } on FormatException {
-      return;
-    }
-    if (v is! Map) return;
-    Map<String, T> carte<T>(Object? m) => {
-      if (m is Map)
-        for (final MapEntry(:key, :value) in m.entries)
-          if (key is String && value is T) key: value,
-    };
-    T? nom<T extends Enum>(List<T> l, Object? n) => l.where((x) => x.name == n).firstOrNull;
-    final r = carte<Object>(v['reglages']), b = carte<bool>(r['bascules']), c = carte<int>(r['choix']);
-    final calme = r['calme'];
-    reglages = Reglages(
-      teinte: nom(Teinte.values, r['teinte']) ?? Teinte.minuit,
-      jour: nom(Jour.values, r['jour']) ?? Jour.auto,
-      police: r['police'] is String ? r['police']! as String : 'Onest',
-      bascules: {for (final k in Cle.values) k: ?b[k.name]},
-      choix: {
-        for (final k in Choix.values)
-          if (c[k.name] case final i? when i >= 0 && i < k.valeurs.length) k: i,
-      },
-      calme: calme is List && calme.length == 2 && calme.every((x) => x is int)
-          ? (calme[0] as int, calme[1] as int)
-          : const Reglages().calme,
-    );
+    final v = _objet(json);
     if (v['categories'] case final List l) {
       categories = [
         for (final x in l.whereType<Map<Object?, Object?>>())
@@ -70,16 +110,16 @@ class Local {
             '${x['nom']}',
             icone: x['icone'] is int ? x['icone']! as int : 0,
             couleur: x['couleur'] is int ? x['couleur']! as int : 0,
-            auto: nom(TypeAuto.values, x['auto']),
+            auto: _nom(TypeAuto.values, x['auto']),
             discussions: {...?(x['ids'] as List?)?.whereType<String>()},
           ),
       ];
     }
     if (v['favoris'] case final List l) favoris.addAll(l.whereType());
-    brouillons.addAll(carte(v['brouillons']));
-    minuteurs.addAll(carte(v['minuteurs']));
-    notifs.addAll(carte(v['notifs']));
-    for (final MapEntry(:key, :value) in carte<List<Object?>>(v['premiers']).entries) {
+    brouillons.addAll(_carte(v['brouillons']));
+    minuteurs.addAll(_carte(v['minuteurs']));
+    notifs.addAll(_carte(v['notifs']));
+    for (final MapEntry(:key, :value) in _carte<List<Object?>>(v['premiers']).entries) {
       if (value case [final bool moi, final int heure, final String texte, final int fin, final bool ouvert]) {
         premiers[key] = (moi: moi, heure: heure, texte: texte, fin: fin, ouvert: ouvert);
       }
@@ -104,21 +144,13 @@ class Local {
             if (sens[s] case final sens?) (ik: ik, sens: sens, heure: heure, duree: duree, video: video, neuf: neuf),
       ];
     }
-    for (final MapEntry(:key, :value) in carte<String>(v['teintes']).entries) {
-      if (nom(Teinte.values, value) case final t?) teintes[key] = t;
+    for (final MapEntry(:key, :value) in _carte<String>(v['teintes']).entries) {
+      if (_nom(Teinte.values, value) case final t?) teintes[key] = t;
     }
   }
 
   Uint8List enOctets() => utf8.encode(
     jsonEncode({
-      'reglages': {
-        'teinte': reglages.teinte.name,
-        'jour': reglages.jour.name,
-        'police': reglages.police,
-        'bascules': {for (final e in reglages.bascules.entries) e.key.name: e.value},
-        'choix': {for (final e in reglages.choix.entries) e.key.name: e.value},
-        'calme': [reglages.calme.$1, reglages.calme.$2],
-      },
       'categories': [
         for (final c in categories)
           {

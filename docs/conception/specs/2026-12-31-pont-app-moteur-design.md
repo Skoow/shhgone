@@ -166,16 +166,36 @@ Canaux (1er janvier 2027, `2027-01-01-canaux-design.md`) : le pont les connaît,
 `depuis`, chez le compte et chaque contact : mois de création de l'identité, « 2027-01 », attesté par le serveur ; absent : inconnu ou jetable.
 
 Mes notes (D42-303) : `garder_en_haut {ik, id, oui}`, `lister {id?, texte, coches}` (sans `id`, une note neuve ; `texte` : un titre, vide ou non, puis une
-ligne par case), `cocher {ik, id, rang, oui}` (`ik` : celui des notes). Chaque ligne dit `garde` (née d'une épingle), `haut` et `coches`. `compte.seul` : le serveur ne connaît plus la
-session ; rien ne part.
+ligne par case), `cocher {ik, id, rang, oui}` (`ik` : celui des notes). Chaque ligne dit `garde` (née d'une épingle), `haut` et `coches`.
 
-Identités ajoutées, pas branchées (D42-199) : `Action::DiscussionsDe { id, Signer }` demande une clé de puce propre à `id`, jamais envoyée au
-serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité retirée, ou toutes à « Se déconnecter »).
+## 7 bis. Identités ajoutées (D42-303)
+
+La conception est dans `2026-12-25-identites-design.md` ; ici, ce que fait le pont. Fermées au public (`Fonction.identites`, essais seulement).
+
+- La tête garde pour chaque identité, à part : discussions regardées, discussions cachées, blocages en attente, brouillons, favoris, catégories,
+  notes et fiches des groupes. Seuls les réglages de l'app (`reglages`) sont communs. Sur le disque, les noms commencent par `i/<identité>/`,
+  sous la même étiquette : le nombre d'enregistrements se voit, pas à qui ils sont.
+- Chaque demande de l'écran porte `soi`, l'identité sous laquelle elle a commencé : une réponse tardive ne range ni n'envoie rien sous une autre.
+- Réseau : chaque identité ajoutée a ses propres clients HTTP (`a_part`), jamais la session du compte. Elle a aussi sa clé de puce, effacée
+  avec elle, à la déconnexion et à la suppression du compte.
+- Le nom de compte est tiré au hasard par le pont (10 signes). L'écran ne demande que le nom affiché.
+- Hors ligne, ses messages gardés se lisent ; rien n'arrive, et ce qui s'écrit attend.
+- Un appel sonne quelle que soit l'identité montrée : l'écran passe à celle qui est appelée, et y reste tant que l'appel dure. Le média redit
+  `identite` avec `ik` et `paire`.
+
+| Ce que peut tenter une app modifiée | Qui l'en empêche |
+|---|---|
+| Relier deux identités par une requête | l'app d'origine seulement : rien dans une requête d'identité ajoutée ne nomme le compte. Une app remplacée peut le dire, elle trahit alors la personne qui l'utilise |
+| Créer plus d'identités que permis, les prolonger sans fin | le serveur : jeton à la création, une prolongation (D42-299). Il ne sait pas combien un même compte en a, le coffre si |
+| Lire ou écrire au nom d'une identité qui n'est pas la sienne | le serveur et les boîtes : la clé manque |
+
+Limites : le serveur peut rapprocher deux identités par l'adresse IP et l'heure de connexion ; que Dart ne reprenne pas un ticket TLS d'un
+client à l'autre n'est pas vérifié ; qui tient le téléphone déverrouillé voit qu'elles sont au même compte.
 
 ## 8. Limites
 
 - Pas encore branchés (`app/lib/hote/sans_moteur.dart`, liste exacte) : messages protégés,
-  appels, Moments, carte, identités ajoutées, signalement (celui d'une publication de canal compris), changement de nom, écrans des canaux ;
+  appels, Moments, carte, signalement (celui d'une publication de canal compris), changement de nom, écrans des canaux ;
   dans les groupes, lien d'invitation, groupe à durée, noms de compte cachés.
 - Groupes : le nom d'un membre parti n'est plus connu après son départ, ses messages restants sont signés « Ancien membre », sauf contact.
   Choisir une photo de groupe attend le code natif : le pont la pose, aucun bouton ne la propose.
@@ -200,7 +220,9 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
   conversations. Limite : tant que le réseau n'est pas revenu, la boîte reste ouverte sur le serveur, et un autre téléphone n'en sait rien.
 - Compte banni (D42-286) : la connexion par passkey ou par clé répond « banni » et la vue porte `banni` (`numero`, `motif` de 1 à 10, `efface`,
   `pseudo` si le coffre s'ouvre). Sur le téléphone qui gardait le compte, ce qu'il garde s'ouvre quand même. Rien n'en est écrit sur le
-  disque. Manque l'écran : `SourceMoteur.banni` le donne, aucun écran ne le montre encore.
+  disque.
+- `compte.seul` : le serveur a dit que le compte n'existe plus ; `compte.session_finie` : il faut se reconnecter. Une passkey retirée d'un
+  compte qui existe encore donne la même réponse qu'un compte effacé : le serveur ne les distingue pas, exprès.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.
 - Clé de récupération : copiée ou notée, un groupe tiré au hasard se retape avant d'entrer (D42-280).

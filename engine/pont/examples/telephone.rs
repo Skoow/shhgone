@@ -8,6 +8,7 @@ use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
+use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
 fn alea() -> [u8; 32] {
@@ -94,7 +95,7 @@ impl Passkey {
 
 fn main() {
     let origine = std::env::args().nth(1).expect("origine");
-    let (puce, mut l) = (cle(), Vec::<Passkey>::new());
+    let (mut puces, mut l) = (BTreeMap::new(), Vec::<Passkey>::new());
     for ligne in std::io::stdin().lock().lines() {
         let q: Value = serde_json::from_str(&ligne.unwrap()).unwrap();
         let o: Value = serde_json::from_str(q["o"].as_str().unwrap_or("null")).unwrap_or_default();
@@ -103,9 +104,17 @@ fn main() {
                 "crossOrigin": false });
             v.to_string().into_bytes()
         };
+        let nom = q["cle"].as_str().unwrap_or_default().to_owned();
         let r = match q["q"].as_str().unwrap() {
-            "puce" => publique(&puce),
-            "signer" => signer(&puce, &unb64u(q["o"].as_str().unwrap()).unwrap()),
+            "puce" => publique(puces.entry(nom).or_insert_with(cle)),
+            "signer" => {
+                let puce = puces.entry(nom).or_insert_with(cle);
+                signer(puce, &unb64u(q["o"].as_str().unwrap()).unwrap())
+            }
+            "oublier" => {
+                puces.remove(&nom);
+                Vec::new()
+            }
             "creer" => {
                 l.push(Passkey::creer(&o));
                 l[l.len() - 1].attestation(&o, &client("webauthn.create"))

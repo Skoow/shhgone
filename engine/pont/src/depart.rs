@@ -5,6 +5,7 @@ use crate::flux::{Lien, Rep};
 use crate::trame::Secret;
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_messagerie::app::Soi;
 use shhdrop_messagerie::contacts::Recue;
 use shhdrop_messagerie::conversations::{Action as Conv, Cx, Enregistrement, Evenement as E};
 use shhdrop_messagerie::suppression::{Action, Evenement, Gardee, Suppression};
@@ -17,6 +18,16 @@ pub const DEPART: &str = "depart";
 /// Ses connexions, à part de celles du compte ouvert ensuite.
 pub const CONNEXIONS: u64 = 1 << 32;
 
+/// Numéro, pour l'hôte, de la connexion `c` de l'identité de ce rang.
+pub fn ligne(rang: u64, c: u64) -> u64 {
+    rang << 33 | c
+}
+
+/// L'inverse : le rang, et la connexion.
+pub fn connexion(ligne: u64) -> (u64, u64) {
+    (ligne >> 33, ligne & (CONNEXIONS - 1))
+}
+
 type Id = [u8; 16];
 type Jeton = Option<Zeroizing<String>>;
 
@@ -24,7 +35,7 @@ enum Pour {
     /// Ce que le disque garde vient d'être relu.
     Relu,
     Requete(u64),
-    Boite(u64, Id, Option<u64>),
+    Boite(Soi, u64, Id, Option<u64>),
     Note(u64, bool),
 }
 
@@ -46,10 +57,26 @@ pub struct Depart {
     n: Option<u64>,
     machine: Option<Suppression>,
     versions: BTreeMap<Id, u64>,
+    /// Identités, dans l'ordre de leurs connexions.
+    identites: Vec<Soi>,
     attendus: BTreeMap<u64, Pour>,
     /// Horloge monotone et heure du serveur, lues ensemble.
     heure: (u64, u64),
     pub reveil: Option<u64>,
+}
+
+/// Début des noms de ce qu'une identité ajoutée garde ; la première n'en a pas.
+pub fn prefixe(soi: Soi) -> String {
+    soi.map_or(String::new(), |id| format!("i/{}/", b64u(&id)))
+}
+
+/// À qui est cet enregistrement, et son nom chez elle.
+pub fn a_qui(nom: &str) -> (Soi, &str) {
+    let lu = || {
+        let (id, reste) = nom.strip_prefix("i/")?.split_once('/')?;
+        Some((Some(unb64u(id).ok()?.try_into().ok()?), reste))
+    };
+    lu().unwrap_or((None, nom))
 }
 
 /// Boîte gardée sous ce nom, sa version devant.
@@ -85,6 +112,7 @@ impl Depart {
             n,
             machine: None,
             versions: BTreeMap::new(),
+            identites: Vec::new(),
             attendus: BTreeMap::from([(relu, Pour::Relu)]),
             heure: (p.t, maintenant),
             reveil: None,
@@ -105,6 +133,7 @@ impl Depart {
             n: None,
             machine: None,
             versions: BTreeMap::new(),
+            identites: Vec::new(),
             attendus: BTreeMap::new(),
             heure: (l.prendre().t, 0),
             reveil: None,
@@ -144,9 +173,25 @@ impl Depart {
         }
     }
 
-    pub fn conversation(&mut self, l: &Lien, evenement: E) {
-        let soi = None;
-        self.evenement(l, Evenement::Conversations { soi, evenement });
+    /// Arrivé sur une connexion de l'identité de ce rang.
+    pub fn conversation(&mut self, l: &Lien, rang: u64, evenement: E) {
+        if let Some(&soi) = self.identites.get(rang as usize) {
+            self.evenement(l, Evenement::Conversations { soi, evenement });
+        }
+    }
+
+    fn rang(&mut self, soi: Soi) -> u64 {
+        let i = self.identites.iter().position(|x| *x == soi);
+        i.unwrap_or_else(|| {
+            self.identites.push(soi);
+            self.identites.len() - 1
+        }) as u64
+    }
+
+    /// Nom de ses connexions pour l'hôte, à part de celles des autres.
+    fn a_part(&self, soi: Soi) -> Option<String> {
+        let c = Coffret::nouveau(&self.veille);
+        soi.map(|id| c.range(&format!("i/{}", b64u(&id))))
     }
 
     pub fn attend(&self, n: u64) -> bool {
@@ -168,14 +213,15 @@ impl Depart {
                 };
                 self.evenement(l, Evenement::Reponse { requete, reponse });
             }
-            Some(Pour::Boite(ecriture, boite, version)) => {
+            Some(Pour::Boite(soi, ecriture, boite, version)) => {
                 match version.filter(|_| ok) {
                     Some(v) => self.versions.insert(boite, v),
                     None if ok => self.versions.remove(&boite),
                     None => None,
                 };
                 let issue = if ok { Issue::Ok } else { Issue::Echec };
-                self.conversation(l, E::Range { ecriture, issue });
+                let evenement = E::Range { ecriture, issue };
+                self.evenement(l, Evenement::Conversations { soi, evenement });
             }
             Some(Pour::Note(ecriture, derniere)) => {
                 if ok && !derniere {
@@ -205,22 +251,27 @@ impl Depart {
             let siens = gardes.iter().filter(|g| g.0.starts_with(&c.etiquette));
             siens.filter_map(|(range, o)| c.ouvrir(range, o))
         });
-        let mut g = Gardee {
-            soi: None,
-            appareil: None,
-            enregistrements: Vec::new(),
-            depart: None,
-        };
+        let mut gardees = BTreeMap::new();
         for (nom, o) in lus {
+            let (soi, nom) = a_qui(&nom);
+            let g = gardees.entry(soi).or_insert_with(|| Gardee {
+                soi,
+                appareil: None,
+                enregistrements: Vec::new(),
+                depart: None,
+            });
             if nom == "appareil" {
                 g.appareil = Some(o);
-            } else if let Some(x) = boite(&nom, &o) {
+            } else if nom == "depart" {
+                g.depart = Some(o);
+            } else if let Some(x) = boite(nom, &o) {
                 self.versions.insert(x.boite, x.version);
                 g.enregistrements.push(x);
             }
         }
+        let gardees = gardees.into_values().collect();
         let (m, actions) =
-            Suppression::nouvelle(&self.cx(l), self.hote.clone(), &self.compte, vec![g]);
+            Suppression::nouvelle(&self.cx(l), self.hote.clone(), &self.compte, gardees);
         self.machine = Some(m);
         self.faire(l, actions);
     }
@@ -229,7 +280,9 @@ impl Depart {
         let mut a_faire = VecDeque::from(actions);
         while let Some(a) = a_faire.pop_front() {
             let conflit = match a {
-                Action::Conversations { action, .. } => self.boites(l, action),
+                Action::Conversations { soi, action } => {
+                    self.boites(l, soi, action).map(|e| (soi, e))
+                }
                 Action::Requete { requete, quoi } => {
                     let s = self.session.as_ref();
                     let n = l.prendre().http_avec(&quoi, s);
@@ -246,24 +299,24 @@ impl Depart {
                 }
             };
             let cx = self.cx(l);
-            if let Some((evenement, m)) = conflit.zip(self.machine.as_mut()) {
-                let soi = None;
+            if let Some(((soi, evenement), m)) = conflit.zip(self.machine.as_mut()) {
                 a_faire.extend(m.traiter(&cx, Evenement::Conversations { soi, evenement }));
             }
         }
     }
 
     /// Rend une réponse déjà connue.
-    fn boites(&mut self, l: &Lien, a: Conv) -> Option<E> {
+    fn boites(&mut self, l: &Lien, soi: Soi, a: Conv) -> Option<E> {
+        let (rang, a_part) = (self.rang(soi), self.a_part(soi));
+        let numero = |c| ligne(rang, CONNEXIONS + c);
         let mut p = l.prendre();
         match a {
             Conv::Connecter { connexion: c } => {
                 p.sortie
-                    .dire(json!({ "a": "ws_ouvrir", "c": CONNEXIONS + c }));
+                    .dire(json!({ "a": "ws_ouvrir", "c": numero(c), "a_part": a_part }));
             }
             Conv::Fermer { connexion: c } => {
-                p.sortie
-                    .dire(json!({ "a": "ws_fermer", "c": CONNEXIONS + c }));
+                p.sortie.dire(json!({ "a": "ws_fermer", "c": numero(c) }));
             }
             Conv::Envoyer {
                 connexion: c,
@@ -271,7 +324,7 @@ impl Depart {
             } => {
                 let o = p.sortie.poser(Zeroizing::new(octets));
                 p.sortie
-                    .dire(json!({ "a": "ws_envoyer", "c": CONNEXIONS + c, "o": o }));
+                    .dire(json!({ "a": "ws_envoyer", "c": numero(c), "o": o }));
             }
             Conv::Ranger {
                 ecriture,
@@ -286,11 +339,11 @@ impl Depart {
                 }
                 let o = Zeroizing::new([&(version + 1).to_be_bytes()[..], &octets].concat());
                 drop(p);
-                return self.garder(l, ecriture, boite, Some((version + 1, o)));
+                return self.garder(l, soi, ecriture, boite, Some((version + 1, o)));
             }
             Conv::Effacer { ecriture, boite } => {
                 drop(p);
-                return self.garder(l, ecriture, boite, None);
+                return self.garder(l, soi, ecriture, boite, None);
             }
             _ => {}
         }
@@ -300,6 +353,7 @@ impl Depart {
     fn garder(
         &mut self,
         l: &Lien,
+        soi: Soi,
         ecriture: u64,
         boite: Id,
         o: Option<(u64, Secret)>,
@@ -308,7 +362,7 @@ impl Depart {
         let Some(c) = self.contenu.as_ref().map(|k| Coffret::nouveau(k)) else {
             return Some(E::Range { ecriture, issue });
         };
-        let nom = format!("b/{}", b64u(&boite));
+        let nom = format!("{}b/{}", prefixe(soi), b64u(&boite));
         let version = o.as_ref().map(|x| x.0);
         let o = match o.map(|(_, o)| c.sceller(&nom, &o)).transpose() {
             Ok(o) => o,
@@ -316,7 +370,7 @@ impl Depart {
         };
         let n = l.prendre().ranger(&[], vec![(c.range(&nom), o)]);
         self.attendus
-            .insert(n, Pour::Boite(ecriture, boite, version));
+            .insert(n, Pour::Boite(soi, ecriture, boite, version));
         None
     }
 

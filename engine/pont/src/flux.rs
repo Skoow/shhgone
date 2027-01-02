@@ -75,7 +75,21 @@ impl Partage {
         self.http_avec(q, session.as_ref())
     }
 
+    /// Requête d'une identité ajoutée : sur des connexions à elle, et jamais avec la session du compte.
+    pub fn http_a_part(&mut self, a_part: &str, q: &Requete) -> u64 {
+        self.envoyer(Some(a_part), q, None)
+    }
+
     pub fn http_avec(&mut self, q: &Requete, session: Option<&Zeroizing<String>>) -> u64 {
+        self.envoyer(None, q, session)
+    }
+
+    fn envoyer(
+        &mut self,
+        a_part: Option<&str>,
+        q: &Requete,
+        session: Option<&Zeroizing<String>>,
+    ) -> u64 {
         let n = self.numero();
         let methode = match q.methode {
             Methode::Get => "GET",
@@ -99,9 +113,10 @@ impl Partage {
             entetes.insert("Content-Type".to_owned(), json!(sorte));
             self.sortie.poser(o)
         });
-        self.sortie
-            .dire(json!({ "a": "http", "n": n, "methode": methode,
-            "chemin": format!("/api/{}", q.route), "entetes": entetes, "o": rang }));
+        self.sortie.dire(
+            json!({ "a": "http", "n": n, "a_part": a_part, "methode": methode,
+            "chemin": format!("/api/{}", q.route), "entetes": entetes, "o": rang }),
+        );
         n
     }
 
@@ -155,22 +170,34 @@ impl Partage {
     }
 
     /// Sur une connexion à part, sans rien du compte.
-    pub fn segment(&mut self, chemin: &str, jeton: &str, max: usize, o: Option<Vec<u8>>) -> u64 {
+    pub fn segment(
+        &mut self,
+        a_part: Option<&str>,
+        chemin: &str,
+        jeton: &str,
+        max: usize,
+        o: Option<Vec<u8>>,
+    ) -> u64 {
         let n = self.numero();
         let methode = if o.is_some() { "PUT" } else { "GET" };
         let rang = o.map(|o| self.sortie.poser(Zeroizing::new(o)));
         self.sortie.dire(
-            json!({ "a": "segment", "n": n, "methode": methode, "chemin": chemin,
+            json!({ "a": "segment", "n": n, "a_part": a_part, "methode": methode, "chemin": chemin,
             "jeton": jeton, "max": max, "o": rang }),
         );
         n
     }
 
     pub fn signer(&mut self, enonce: Vec<u8>) -> u64 {
+        self.puce("signer", None, Some(enonce))
+    }
+
+    /// `puce` : la clé publique ; `signer` : l'énoncé signé. `cle` : celle d'une identité ajoutée.
+    fn puce(&mut self, quoi: &str, cle: Option<&str>, enonce: Option<Vec<u8>>) -> u64 {
         let n = self.numero();
-        let rang = self.sortie.poser(Zeroizing::new(enonce));
+        let rang = enonce.map(|o| self.sortie.poser(Zeroizing::new(o)));
         self.sortie
-            .dire(json!({ "a": "signer", "n": n, "o": rang }));
+            .dire(json!({ "a": quoi, "n": n, "cle": cle, "o": rang }));
         n
     }
 
@@ -242,6 +269,13 @@ impl Lien {
 
     pub async fn signer(&self, enonce: Vec<u8>) -> Option<Secret> {
         self.octets(|p| p.signer(enonce)).await
+    }
+
+    /// Par la clé de puce de l'identité ajoutée `cle`, créée au premier besoin : elle, et la signature.
+    pub async fn signer_a_part(&self, cle: String, enonce: Vec<u8>) -> Option<([u8; 65], Vec<u8>)> {
+        let publique = self.octets(|p| p.puce("puce", Some(&cle), None)).await?;
+        let signee = self.octets(|p| p.puce("signer", Some(&cle), Some(enonce)));
+        Some((publique[..].try_into().ok()?, signee.await?.to_vec()))
     }
 
     /// Clé du trousseau ; absente : effacée.

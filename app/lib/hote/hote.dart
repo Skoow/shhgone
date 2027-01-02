@@ -127,8 +127,12 @@ class Hote {
               await _plateforme.garde(a['nom'] as String, o);
               return true;
             });
+          case 'puce':
+            _systeme(a, () => _plateforme.puce(a['cle']! as String));
           case 'signer':
-            _systeme(a, () => _plateforme.signe(o!));
+            _systeme(a, () => _plateforme.signe(o!, a['cle'] as String?));
+          case 'puce_oublier':
+            unawaited(_plateforme.oubliePuce(a['cle']! as String).onError((_, _) {}));
           case 'passkey':
             final options = a['options'] as String;
             _systeme(
@@ -378,6 +382,7 @@ class _Poste {
           final c = a['c']! as int;
           _reseau.ouvre(
             c,
+            aPart: a['a_part'] as String?,
             ouverte: () => _donne({'e': 'ws_ouvert', 'c': c}),
             recu: (o) => _donne({'e': 'ws', 'c': c, 'o': 0}, [o]),
             ferme: (code) => _donne({'e': 'ws_ferme', 'c': c, 'code': code}),
@@ -418,6 +423,7 @@ class _Poste {
       a['chemin']! as String,
       (a['entetes']! as Map).cast(),
       corps,
+      aPart: a['a_part'] as String?,
     );
     if (r?.date case final d? when d > (_date ?? 0)) _date = d;
     _donne({'e': 'http', 'n': a['n'], 'statut': ?r?.statut, 'o': ?(r == null ? null : 0)}, [?r?.corps]);
@@ -430,6 +436,7 @@ class _Poste {
       a['jeton']! as String,
       corps,
       max: a['max']! as int,
+      aPart: a['a_part'] as String?,
     );
     _donne({'e': 'http', 'n': a['n'], 'statut': ?r?.statut, 'o': ?(r == null ? null : 0)}, [?r?.corps]);
   }

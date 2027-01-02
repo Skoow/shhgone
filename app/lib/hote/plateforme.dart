@@ -32,10 +32,14 @@ abstract interface class Plateforme {
   Future<void> garde(String nom, Uint8List? cle);
 
   /// Clé P-256 de la puce, créée au premier besoin : publique, non compressée (65 octets).
-  Future<Uint8List> puce();
+  /// Chaque identité ajoutée a la sienne, sous le nom [cle].
+  Future<Uint8List> puce([String? cle]);
 
   /// Signature ECDSA SHA-256 (DER) par cette clé, sans rien demander à la personne.
-  Future<Uint8List?> signe(Uint8List enonce);
+  Future<Uint8List?> signe(Uint8List enonce, [String? cle]);
+
+  /// Efface la clé d'une identité ajoutée.
+  Future<void> oubliePuce(String cle);
 
   /// Cérémonies WebAuthn : options et réponse en JSON, sortie PRF comprise. Rien : abandon.
   Future<Uint8List?> creePasskey(String options);
@@ -72,9 +76,12 @@ class PlateformeNative implements Plateforme {
   @override
   Future<void> garde(String nom, Uint8List? cle) => _canal.invokeMethod('garde', {'nom': nom, 'cle': cle});
   @override
-  Future<Uint8List> puce() async => (await _canal.invokeMethod<Uint8List>('puce'))!;
+  Future<Uint8List> puce([String? cle]) async => (await _canal.invokeMethod<Uint8List>('puce', {'nom': cle}))!;
   @override
-  Future<Uint8List?> signe(Uint8List enonce) => _canal.invokeMethod('signe', {'enonce': enonce});
+  Future<Uint8List?> signe(Uint8List enonce, [String? cle]) =>
+      _canal.invokeMethod('signe', {'nom': cle, 'enonce': enonce});
+  @override
+  Future<void> oubliePuce(String cle) => _canal.invokeMethod('oubliePuce', {'nom': cle});
   @override
   Future<Uint8List?> creePasskey(String options) => _canal.invokeMethod('creePasskey', {'options': options});
   @override

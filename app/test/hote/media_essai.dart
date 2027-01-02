@@ -37,7 +37,7 @@ class MediaEssai implements MediaAppel {
       'm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n';
 
   void _decrit(Action a, {required bool offre}) {
-    final ou = {'ik': a['ik'], 'paire': a['paire']};
+    final ou = {'ik': a['ik'], 'identite': a['identite'], 'paire': a['paire']};
     _dis({'quoi': 'decrit', ...ou, 'offre': offre, 'sdp': _sdp(offre ? 'actpass' : 'active')});
     for (final c in [
       'candidate:1 1 udp 2122260223 $adresse 50000 typ host',
@@ -76,7 +76,7 @@ class MediaEssai implements MediaAppel {
         saCle = a['cle']! as Uint8List;
         distantes.add(a['sdp']! as String);
         if (a['offre'] == true) _decrit(a, offre: false);
-        _dis({'quoi': 'lien', 'ik': a['ik'], 'paire': a['paire'], 'etat': 'lie'});
+        _dis({'quoi': 'lien', 'ik': a['ik'], 'identite': a['identite'], 'paire': a['paire'], 'etat': 'lie'});
       case 'candidat':
         candidats.add(a['candidat']! as String);
     }

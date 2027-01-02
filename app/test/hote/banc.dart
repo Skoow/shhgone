@@ -47,6 +47,10 @@ class Serveur {
   final ServerSocket _relais;
   final BytesBuilder _sonde;
   final _ouvertes = <Socket>{};
+  final _dites = <Socket, BytesBuilder>{};
+
+  /// Ce que les téléphones ont dit, connexion par connexion.
+  List<String> get dites => [for (final o in _dites.values) latin1.decode(o.toBytes())];
   late Process _proc;
 
   Directory get donnees => Directory('${_dossier.path}/donnees');
@@ -141,6 +145,7 @@ class Serveur {
       de.listen(
         (o) {
           _sonde.add(o);
+          if (de == a) (_dites[a] ??= BytesBuilder()).add(o);
           if (avale case (final mot, final n) when n > 0) {
             if (de == a && contient(o, mot.codeUnits)) perdue = true;
             if (de == b && perdue) {
@@ -192,10 +197,17 @@ class TelephoneEssai implements Plateforme {
   var refuse = false;
   var gestes = 0;
 
-  Future<Uint8List?> _demande(String q, [String? o]) {
+  final _puces = <String?>{};
+
+  /// Clés de puce qui vivent sur ce téléphone.
+  int get puces => _puces.length;
+
+  Future<Uint8List?> _demande(String q, [String? o, String? cle]) {
+    if (q == 'puce' || q == 'signer') _puces.add(cle);
+    if (q == 'oublier') _puces.remove(cle);
     final c = Completer<Uint8List?>();
     _file = _file.then((_) async {
-      _proc.stdin.writeln(jsonEncode({'q': q, 'o': ?o}));
+      _proc.stdin.writeln(jsonEncode({'q': q, 'o': ?o, 'cle': ?cle}));
       await _proc.stdin.flush();
       await _reponses.moveNext();
       final r = base64Url.decode(base64Url.normalize(_reponses.current));
@@ -221,9 +233,12 @@ class TelephoneEssai implements Plateforme {
   }
 
   @override
-  Future<Uint8List> puce() async => (await _demande('puce'))!;
+  Future<Uint8List> puce([String? cle]) async => (await _demande('puce', null, cle))!;
   @override
-  Future<Uint8List?> signe(Uint8List enonce) => _demande('signer', base64Url.encode(enonce).replaceAll('=', ''));
+  Future<Uint8List?> signe(Uint8List enonce, [String? cle]) =>
+      _demande('signer', base64Url.encode(enonce).replaceAll('=', ''), cle);
+  @override
+  Future<void> oubliePuce(String cle) => _demande('oublier', null, cle);
   @override
   Future<Uint8List?> creePasskey(String options) => _passkey('creer', options);
   @override

@@ -19,13 +19,16 @@ void main() {
   setUpAll(polices);
 
   test("ce que l'appareil garde se relit, et le reste ne casse rien", () {
-    final l = Local()
+    final c = Communs()
+      ..silence = 5
       ..reglages = const Reglages(
         teinte: Teinte.foret,
         bascules: {Cle.vibrations: false},
         choix: {Choix.son: 2},
         calme: (1, 2),
-      )
+      );
+    c.couleurs['i'] = 7;
+    final l = Local()
       ..categories = [
         const Categorie('Jeux', icone: 22, couleur: 3, discussions: {'a'}),
       ];
@@ -39,11 +42,14 @@ void main() {
     expect(r.enOctets(), l.enOctets());
     expect(r.retraits, l.retraits);
     expect((r.categories.single.dessin, r.categories.single.teinte), ('game-controller', 3));
-    expect((r.reglages.teinte, r.reglages.actif(Cle.vibrations), r.reglages.rang(Choix.son)), (Teinte.foret, false, 2));
+    final d = Communs.lis(utf8.decode(c.enOctets()));
+    expect(d.enOctets(), c.enOctets());
+    expect((d.reglages.teinte, d.reglages.actif(Cle.vibrations), d.reglages.rang(Choix.son)), (Teinte.foret, false, 2));
     for (final x in ['', '[', '3', '{"reglages":7,"categories":{"a":1},"favoris":3,"brouillons":[1]}']) {
       expect(Local.lis(x).enOctets(), Local().enOctets(), reason: x);
+      expect(Communs.lis(x).enOctets(), Communs().enOctets(), reason: x);
     }
-    expect(Local.lis('{"reglages":{"teinte":"inconnue","choix":{"son":99}}}').reglages.rang(Choix.son), 0);
+    expect(Communs.lis('{"reglages":{"teinte":"inconnue","choix":{"son":99}}}').reglages.rang(Choix.son), 0);
   });
 
   testWidgets('une photo illisible ou démesurée ne se montre pas', (t) async {

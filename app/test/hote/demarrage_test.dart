@@ -21,9 +21,11 @@ class Vierge implements Plateforme {
   @override
   Future<void> garde(String nom, Uint8List? cle) async {}
   @override
-  Future<Uint8List> puce() async => Uint8List(65)..[0] = 4;
+  Future<Uint8List> puce([String? cle]) async => Uint8List(65)..[0] = 4;
   @override
-  Future<Uint8List?> signe(Uint8List enonce) async => null;
+  Future<Uint8List?> signe(Uint8List enonce, [String? cle]) async => null;
+  @override
+  Future<void> oubliePuce(String cle) async {}
   @override
   Future<Uint8List?> creePasskey(String options) async => null;
   @override

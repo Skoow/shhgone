@@ -5,7 +5,7 @@ use crate::trame::{Recu, Sortie};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_messagerie::Ik;
-use shhdrop_messagerie::app::{App, Evenement as E};
+use shhdrop_messagerie::app::{App, Evenement as E, Soi};
 use shhdrop_messagerie::appels::{
     Action, Autre, Candidat, Copie, Description, Enregistre, Etat, EtatLien, Evenement, Fin, Issue,
     Lien, Paire, Qui, Son, Vue,
@@ -21,12 +21,21 @@ pub struct Appels {
     /// Correspondants dont un appel vit peut-être.
     avec: Vec<Qui>,
     /// Manqués pas encore dits à l'écran, avec leur heure.
-    manques: Vec<(Ik, bool, u64)>,
+    manques: Vec<(Qui, bool, u64)>,
 }
 
+/// Un correspondant que le média redit tel qu'on le lui a donné.
 fn qui(r: &Recu) -> Option<Qui> {
+    let identite = match r.mot("identite") {
+        Some(id) => Some(unb64u(id).ok()?.try_into().ok()?),
+        None => None,
+    };
+    qui_de(r, identite)
+}
+
+fn qui_de(r: &Recu, identite: Soi) -> Option<Qui> {
     let ik = unb64u(r.mot("ik")?).ok()?.try_into().ok()?;
-    Some(Qui { identite: None, ik })
+    Some(Qui { identite, ik })
 }
 
 /// Ce que dit le média ; `None` : mal formé.
@@ -92,8 +101,8 @@ pub fn media(r: &mut Recu) -> Option<E> {
 }
 
 /// Geste de la personne. Seul « appeler » attend la réponse du moteur.
-pub fn geste(demande: u64, quoi: &str, r: &Recu) -> Option<Evenement> {
-    let qui = qui(r)?;
+pub fn geste(demande: u64, quoi: &str, soi: Soi, r: &Recu) -> Option<Evenement> {
+    let qui = qui_de(r, soi)?;
     Some(match quoi {
         "appeler" => Evenement::Appeler {
             demande,
@@ -180,6 +189,7 @@ impl Appels {
                     Paire::Fermer => json!({ "quoi": "fermer" }),
                 };
                 v["ik"] = json!(b64u(&qui.ik));
+                v["identite"] = json!(qui.identite.map(|id| b64u(&id)));
                 v["paire"] = json!(paire);
                 v
             }
@@ -187,7 +197,7 @@ impl Appels {
                 if self.manques.len() == MANQUES_MAX {
                     self.manques.remove(0);
                 }
-                return self.manques.push((qui.ik, video, heure));
+                return self.manques.push((qui, video, heure));
             }
             Action::Change { qui } => {
                 if !self.avec.contains(&qui) {
@@ -204,17 +214,28 @@ impl Appels {
         dire(s, v);
     }
 
-    /// Les appels à montrer.
-    pub fn vues(&mut self, app: &App, t: u64) -> Vec<Value> {
+    /// Les appels de cette identité.
+    pub fn vues(&mut self, app: &App, soi: Soi, t: u64) -> Vec<Value> {
         self.avec.retain(|q| app.appel(q, t).is_some());
-        let l = self.avec.iter();
+        let l = self.avec.iter().filter(|q| q.identite == soi);
         l.filter_map(|q| Some(vue(&q.ik, &app.appel(q, t)?)))
             .collect()
     }
 
-    pub fn manques(&mut self) -> Option<Value> {
-        let l = std::mem::take(&mut self.manques);
-        let un = |(ik, video, h): &(Ik, bool, u64)| json!({ "ik": b64u(ik), "video": video, "heure": h });
+    /// Identité dont un appel vit : il sonne, appelle ou se tient.
+    pub fn vivant(&self, app: &App, t: u64) -> Option<Soi> {
+        let vit = |q: &&Qui| {
+            let v = app.appel(q, t);
+            v.is_some_and(|v| v.sonnerie.is_some() || matches!(v.etat, Etat::Entree | Etat::Dans))
+        };
+        self.avec.iter().find(vit).map(|q| q.identite)
+    }
+
+    /// Ceux d'une autre identité attendent qu'elle se montre.
+    pub fn manques(&mut self, soi: Soi) -> Option<Value> {
+        let l = self.manques.extract_if(.., |x| x.0.identite == soi);
+        let l: Vec<_> = l.collect();
+        let un = |(q, video, h): &(Qui, bool, u64)| json!({ "ik": b64u(&q.ik), "video": video, "heure": h });
         (!l.is_empty())
             .then(|| json!({ "a": "manques", "l": l.iter().map(un).collect::<Vec<_>>() }))
     }

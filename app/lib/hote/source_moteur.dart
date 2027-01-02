@@ -76,6 +76,7 @@ class SourceMoteur extends SansMoteur {
       Fonction.photos,
       Fonction.vocaux,
       Fonction.documents,
+      Fonction.identites,
       if (_media != null) Fonction.appels,
     ],
   };
@@ -140,6 +141,11 @@ class SourceMoteur extends SansMoteur {
   /// Ce que dit le moteur ; vide, porte fermée.
   Action _compte = const {};
   var _local = Local();
+  var _communs = Communs(), _communsAGarder = false;
+
+  /// L'identité montrée, '' pour la première : chaque demande la nomme, elle a pu changer depuis.
+  var _soi = '';
+  Action _identites = const {};
   var _gens = <String, Personne>{};
   var _demandes = <Demande, int>{};
 
@@ -243,44 +249,29 @@ class SourceMoteur extends SansMoteur {
             fin: DateTime.tryParse(b['efface'] as String? ?? ''),
           );
     if (_porte != Porte.ouverte) {
-      // Rien du compte ne reste derrière la porte.
       _aGarder?.cancel();
       _aGarder = null;
-      _lienFin = null;
-      _compte = const {};
-      _cachees = const {};
-      _sursis.vide();
-      _local = Local();
-      _gens = {};
-      _recues = [];
-      _groupes = {};
-      _remontent.clear();
-      _demandes = {};
-      _discussions = [];
-      _lignes.clear();
-      _regardees.clear();
-      _photos.clear();
-      _aEcrire.clear();
-      _ecrits.clear();
-      _photosGroupes.clear();
-      _apparus.clear();
-      _membres = {};
-      _invitations = {};
-      _candidats = {};
-      _arrivees = {};
-      _ecrivent = {};
-      _premiers.clear();
-      _finPremier?.cancel();
-      _premiersLus.clear();
-      _carnet = Carnet();
-      _messages.clear();
-      _demandees.clear();
+      _communsAGarder = false;
+      _communs = Communs();
+      _vide();
       // Verrouillé, un téléchargement continue ; déconnecté, il n'en reste rien.
       if (_porte == Porte.bienvenue) _enCours.toList().forEach(_jette);
       return;
     }
     clesPerdues = false;
-    if (avant != Porte.ouverte) {
+    final autres = v['identites'] as Action? ?? const {}, ici = autres['ici'] as String? ?? '';
+    final change = avant != Porte.ouverte || ici != _soi;
+    if (avant != Porte.ouverte) _communs = Communs.lis(v['reglages'] as String? ?? '');
+    if (avant == Porte.ouverte && change) {
+      _garde();
+      _sursis.presse();
+      jetteVocal();
+      _jetee = null;
+      _vide();
+    }
+    _soi = ici;
+    _identites = autres;
+    if (change) {
       _local = Local.lis(v['local'] as String? ?? '');
       _sursis.reprends(_local.retraits);
       unawaited(relitLien());
@@ -289,8 +280,41 @@ class SourceMoteur extends SansMoteur {
     _cachees = v['cachees']! as Action;
     _recues = _liste(v['demandes']);
     _range();
-    if (avant != Porte.ouverte) _carnet.lignes = _local.appels;
+    if (change) _carnet.lignes = _local.appels;
     if (_media != null) _lisAppels(_liste(v['appels']));
+  }
+
+  /// Rien d'une identité ne reste derrière la porte, ni sous une autre.
+  void _vide() {
+    _sursis.vide();
+    _compte = const {};
+    _cachees = const {};
+    _local = Local();
+    _carnet = Carnet();
+    _lienFin = null;
+    _gens = {};
+    _recues = [];
+    _groupes = {};
+    _remontent.clear();
+    _demandes = {};
+    _discussions = [];
+    _lignes.clear();
+    _regardees.clear();
+    _photos.clear();
+    _aEcrire.clear();
+    _ecrits.clear();
+    _photosGroupes.clear();
+    _apparus.clear();
+    _membres = {};
+    _invitations = {};
+    _candidats = {};
+    _arrivees = {};
+    _ecrivent = {};
+    _premiers.clear();
+    _finPremier?.cancel();
+    _premiersLus.clear();
+    _messages.clear();
+    _demandees.clear();
   }
 
   @override
@@ -611,7 +635,7 @@ class SourceMoteur extends SansMoteur {
 
   Future<void> _ouvrePhoto(String quoi, Action champs, Map<String, Uint8List?> ou, String id) async {
     try {
-      final o = (await _hote.demande(quoi, champs))['octets']! as Uint8List;
+      final o = (await _envoie(quoi, champs))['octets']! as Uint8List;
       if (!await montrable(o, vignette: ou == _photosGroupes) || !ou.containsKey(id)) return;
       ou[id] = o;
       _range();
@@ -739,9 +763,13 @@ class SourceMoteur extends SansMoteur {
   /// Attendent un geste de la personne, ou durent autant que le fichier ou l'historique.
   static const _sansDelai = {'prouver', 'supprimer', 'joindre', 'nettoyer'};
 
+  /// À l'identité montrée, sauf si [champs] en nomme une : un geste commencé sous l'une ne finit pas sous une autre.
+  Future<Action> _envoie(String quoi, [Action champs = const {}, Uint8List? octets]) =>
+      _hote.demande(quoi, {'soi': _soi, ...champs}, octets);
+
   /// Lève [Refus], aussi quand le moteur ne répond pas. [tard] : fait quand même, après ce délai.
   Future<Action> _demande(String quoi, [Action champs = const {}, Uint8List? octets, VoidCallback? tard]) {
-    final r = _hote.demande(quoi, champs, octets);
+    final r = _envoie(quoi, champs, octets);
     if (_sansDelai.contains(quoi)) return r;
     return r.timeout(
       _patience,
@@ -795,7 +823,15 @@ class SourceMoteur extends SansMoteur {
     if (_aGarder == null) return;
     _aGarder!.cancel();
     _aGarder = null;
-    unawaited(_hote.demande('local', const {}, _local.enOctets()).then((_) {}, onError: (_) {}));
+    void garde(String quoi, Uint8List o) => unawaited(_envoie(quoi, const {}, o).then((_) {}, onError: (_) {}));
+    garde('local', _local.enOctets());
+    if (_communsAGarder) garde('reglages', _communs.enOctets());
+    _communsAGarder = false;
+  }
+
+  void _noteCommuns() {
+    _communsAGarder = true;
+    _note();
   }
 
   late final Sursis _sursis = Sursis(_retire, () {
@@ -847,7 +883,7 @@ class SourceMoteur extends SansMoteur {
   /// Le verrou, les accusés de lecture et la recherche suivent la personne : le moteur les tient.
   @override
   Reglages get reglages {
-    final r = _local.reglages, v = _compte['verrou'] as List?;
+    final r = _communs.reglages, v = _compte['verrou'] as List?;
     if (v == null) return r;
     final rang = v[0] == true ? _delais.indexOf(v[1] as int) : _delais.length;
     return r.avec(
@@ -863,7 +899,7 @@ class SourceMoteur extends SansMoteur {
   @override
   void regle(Reglages r) {
     final avant = reglages, delai = r.rang(Choix.delai);
-    _local.reglages = r;
+    _communs.reglages = r;
     if (delai != avant.rang(Choix.delai)) {
       final actif = delai < _delais.length;
       _agis('verrou', {'oui': actif, 'delai': actif ? _delais[delai] : _delais[1]});
@@ -872,7 +908,7 @@ class SourceMoteur extends SansMoteur {
     if (r.rang(Choix.demandes) != avant.rang(Choix.demandes)) {
       _agis('introuvable', {'oui': r.rang(Choix.demandes) == 1});
     }
-    _note();
+    _noteCommuns();
   }
 
   @override
@@ -926,12 +962,98 @@ class SourceMoteur extends SansMoteur {
   DateTime get maintenant => _ecart == null ? DateTime.now() : _date(horloge() + _ecart!);
   @override
   Personne get moi {
-    final nom = _compte['pseudo'] as String? ?? _connu?.compte ?? '';
-    return Personne(id: _compte['ik'] as String? ?? 'moi', nom: nom, compte: nom, depuis: _mois(_compte));
+    final nom = _compte['pseudo'] as String? ?? _connu?.compte ?? '', x = _ajoutee((x) => x['id'] == _soi);
+    return Personne(
+      id: _compte['ik'] as String? ?? 'moi',
+      nom: x?['nom'] as String? ?? nom,
+      compte: nom,
+      depuis: _mois(_compte),
+      jetable: x?['fin'] != null,
+    );
   }
 
   @override
-  List<Identite> get identites => [Identite(moi, 'Principale', 0)];
+  List<Identite> get identites {
+    final silence = _communs.silence;
+    return [
+      Identite(
+        _soi == '' ? moi : _autre(_identites),
+        'Principale',
+        _couleur(''),
+        nonLus: _soi == '' ? 0 : _identites['non_lus']! as int,
+        silence: silence == null || silence <= maintenant.millisecondsSinceEpoch
+            ? null
+            : silence >= Identite.toujours.millisecondsSinceEpoch
+            ? Identite.toujours
+            : _date(silence),
+      ),
+      for (final x in _ajoutees)
+        Identite(
+          x['id'] == _soi ? moi : _autre(x),
+          x['fin'] == null ? 'Ajoutée' : 'Jetable',
+          _couleur(x['id']! as String),
+          nonLus: x['id'] == _soi ? 0 : x['non_lus']! as int,
+          fin: x['fin'] == null ? null : _date(x['fin']! as int),
+          vie: x['fin'] == null ? null : Identite.semaine * ((x['prolongee']! as int) + 1),
+          prolongee: x['prolongee']! as int,
+          horsLigne: x['hors_ligne'] == true,
+        ),
+    ];
+  }
+
+  List<Action> get _ajoutees => _liste(_identites['ajoutees'] ?? const []);
+  Action? _ajoutee(bool Function(Action) f) => _ajoutees.where(f).firstOrNull;
+  static Personne _autre(Action x) {
+    final compte = x['pseudo'] as String? ?? '';
+    return Personne(id: '@$compte', nom: x['nom'] as String? ?? compte, compte: compte, jetable: x['fin'] != null);
+  }
+
+  /// Sans choix : bleu, puis une par sorte.
+  int _couleur(String id) =>
+      _communs.couleurs[id] ??
+      (id == ''
+          ? 0xFF2563D9
+          : _ajoutee((x) => x['id'] == id)?['fin'] == null
+          ? 0xFF0B8457
+          : 0xFFDB4A12);
+
+  /// '' : la première.
+  String _identite(String compte) => _ajoutee((x) => x['pseudo'] == compte)?['id'] as String? ?? '';
+  void _sur(String compte, String quoi, [Action champs = const {}]) {
+    final id = _identite(compte);
+    if (id != '') _agis(quoi, {...champs, 'identite': id});
+  }
+
+  @override
+  void choisisIdentite(String compte) {
+    final id = _identite(compte);
+    if (id != _soi) _agis('choisir_identite', {'identite': id == '' ? null : id});
+  }
+
+  @override
+  bool peutCreer({required bool jetable}) =>
+      sait(Fonction.identites) && _ajoutee((x) => (x['fin'] != null) == jetable) == null;
+  @override
+  void creeIdentite(String nom, {Duration? vie}) =>
+      _agis('creer_identite', {'nom': nom, 'jours': vie == null ? 0 : Identite.semaine.inDays});
+  @override
+  void prolongeIdentite(String compte) => _sur(compte, 'prolonger_identite');
+  @override
+  void supprimeIdentite(String compte) => _sur(compte, 'supprimer_identite');
+  @override
+  void metsHorsLigne(String compte, bool oui) => _sur(compte, 'hors_ligne', {'oui': oui});
+  @override
+  void silence(DateTime? jusqua) {
+    _communs.silence = jusqua?.millisecondsSinceEpoch;
+    _noteCommuns();
+  }
+
+  @override
+  void couleurIdentite(String compte, int couleur) {
+    _communs.couleurs[_identite(compte)] = couleur;
+    _noteCommuns();
+  }
+
   @override
   List<Personne> get contacts => [
     for (final c in _liste(_compte['contacts'] ?? const []))
@@ -1125,8 +1247,9 @@ class SourceMoteur extends SansMoteur {
   @override
   Future<String?> creeGroupe(String nom, Set<String> membres, {Duration? vie, bool cacheComptes = false}) async {
     try {
-      final ik = (await _demande('creer_groupe', {'texte': nom}))['ik']! as String;
+      final soi = _soi, ik = (await _demande('creer_groupe', {'texte': nom}))['ik']! as String;
       await _agis('inviter', {
+        'soi': soi,
         'ik': ik,
         'ids': [...membres],
       });
@@ -1360,32 +1483,37 @@ class SourceMoteur extends SansMoteur {
     if (c is Vocal) await _ecrisVocal(discussion, c);
     if (c is Document && !c.vueUnique) await _ecrisFichier(discussion, c);
     if (c is! Texte) return;
+    final soi = _soi;
     final debut = this.discussion(discussion)?.debut;
     if (debut != null && !await _commence(discussion, debut, c.texte)) return;
-    final m = {'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
+    final m = {'soi': soi, 'ik': discussion, 'texte': c.texte, 'minuteur': _minuteur(discussion), 'id': ?repond};
     // Parti quand même : le texte rendu s'enlève, sauf s'il a changé.
-    void parti() => brouillon(discussion) == c.texte ? gardeBrouillon(discussion, '') : null;
-    if (!await _fais('ecrire', m, null, parti) && brouillon(discussion).isEmpty) gardeBrouillon(discussion, c.texte);
+    void parti() => _soi == soi && brouillon(discussion) == c.texte ? gardeBrouillon(discussion, '') : null;
+    if (!await _fais('ecrire', m, null, parti) && _soi == soi && brouillon(discussion).isEmpty) {
+      gardeBrouillon(discussion, c.texte);
+    }
   }
 
   /// Répondre ouvre la discussion, et la réponse part aussitôt. Écrire d'abord envoie une demande : rien d'autre ne part
   /// avant la réponse. Ni l'un ni l'autre ne met quelqu'un dans les contacts.
   Future<bool> _commence(String ik, Debut debut, String texte) async {
     if (debut == Debut.attente) return false;
+    final soi = _soi;
+    bool ici() => _porte == Porte.ouverte && _soi == soi;
     if (debut == Debut.recue) {
       final recu = _premiers[ik];
       if (await _fais('repondre_demande', {'depot': _ecrivent[ik]})) {
-        if (recu != null && _porte == Porte.ouverte) {
+        if (recu != null && ici()) {
           _local.premiers[ik] = _aGarderDe(recu);
           _note();
         }
         return true;
       }
-      gardeBrouillon(ik, texte);
+      if (ici()) gardeBrouillon(ik, texte);
       return false;
     }
     void pose(EtatEnvoi e) {
-      if (_porte != Porte.ouverte) return;
+      if (!ici()) return;
       _premiers[ik] = _premier(moi.id, texte, e);
       _note();
     }
@@ -1393,11 +1521,10 @@ class SourceMoteur extends SansMoteur {
     _local.premiers.remove(ik);
     pose(EtatEnvoi.attente);
     void partie() {
-      if (_porte == Porte.ouverte) {
-        _local.premiers
-          ..removeWhere((x, p) => !p.ouvert && !demandee(x))
-          ..[ik] = _aGarderDe(_premiers[ik] ?? _premier(moi.id, texte, EtatEnvoi.envoye));
-      }
+      if (!ici()) return;
+      _local.premiers
+        ..removeWhere((x, p) => !p.ouvert && !demandee(x))
+        ..[ik] = _aGarderDe(_premiers[ik] ?? _premier(moi.id, texte, EtatEnvoi.envoye));
       pose(EtatEnvoi.envoye);
     }
 
@@ -1455,15 +1582,23 @@ class SourceMoteur extends SansMoteur {
     }
   }
 
-  Future<bool> _joint(String discussion, Uint8List o, String nom, String mime, String sorte, [Duration? duree]) =>
-      _fais('joindre', {
-        'ik': discussion,
-        'nom': nom,
-        'mime': mime,
-        'sorte': sorte,
-        'duree': ?duree?.inMilliseconds,
-        'minuteur': _minuteur(discussion),
-      }, o);
+  Future<bool> _joint(
+    String discussion,
+    Uint8List o,
+    String nom,
+    String mime,
+    String sorte, {
+    Duration? duree,
+    String? soi,
+  }) => _fais('joindre', {
+    'soi': ?soi,
+    'ik': discussion,
+    'nom': nom,
+    'mime': mime,
+    'sorte': sorte,
+    'duree': ?duree?.inMilliseconds,
+    'minuteur': _minuteur(discussion),
+  }, o);
 
   /// Le sélecteur du système a pu faire verrouiller l'app : la photo attend que la porte se rouvre.
   @override
@@ -1497,7 +1632,7 @@ class SourceMoteur extends SansMoteur {
   Future<Uint8List?> _piece(String ref) async {
     final [ik, id] = ref.split('/');
     try {
-      return (await _hote.demande('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
+      return (await _envoie('piece', {'ik': ik, 'id': id}))['octets']! as Uint8List;
     } on Refus {
       return null;
     }
@@ -1604,12 +1739,12 @@ class SourceMoteur extends SansMoteur {
 
   /// Refusé, un vocal neuf revient dans la barre de saisie, en pause.
   Future<void> _ecrisVocal(String discussion, Vocal v) async {
-    final neuf = _neufs.remove(v.ref);
+    final neuf = _neufs.remove(v.ref), soi = _soi;
     await _micro;
     final o = neuf == null ? await _piece(v.ref) : Uint8List.fromList([for (final x in neuf) ...x]);
     if (o == null || o.isEmpty) return;
-    if (await _joint(discussion, o, 'vocal.aac', 'audio/aac', 'vocal', v.duree)) return;
-    if (neuf == null || _prise.value != null) return;
+    if (await _joint(discussion, o, 'vocal.aac', 'audio/aac', 'vocal', duree: v.duree, soi: soi)) return;
+    if (neuf == null || _prise.value != null || _soi != soi) return;
     _bouts = neuf;
     _prise.value = Prise(discussion, v.duree, v.onde, enPause: true);
   }
@@ -1702,7 +1837,7 @@ class SourceMoteur extends SansMoteur {
       var entier = false;
       try {
         for (var fait = 0, n = 0; fait < taille; n++) {
-          final o = (await _hote.demande('piece', {'ik': ik, 'id': id, 'segment': n}))['octets']! as Uint8List;
+          final o = (await _envoie('piece', {'ik': ik, 'id': id, 'segment': n}))['octets']! as Uint8List;
           await _medias.ajoute(id, o);
           fait += o.length;
         }

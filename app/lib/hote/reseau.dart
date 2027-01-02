@@ -5,10 +5,13 @@ import 'dart:typed_data';
 /// Réponse du serveur ; `date` : son en-tête, en ms depuis 1970.
 typedef Recue = ({int statut, int? date, Uint8List corps});
 
+/// Les boîtes et les fichiers ne se relient pas au compte : jamais sur une connexion de la session.
+typedef _Lignes = ({HttpClient http, HttpClient boites, HttpClient fichiers});
+
 /// Ce que le moteur demande au réseau, tel quel : un essai, sans redirection, sans cache ni cookie, sans
 /// `Origin`, sans rien qui décrive le téléphone.
 class Reseau {
-  Reseau(this.site, this._app) : _http = _client(), _boites = _client(), _fichiers = _client();
+  Reseau(this.site, this._app);
 
   static HttpClient _client() => HttpClient()
     ..userAgent = null
@@ -20,8 +23,9 @@ class Reseau {
   /// `https://…`, sans chemin.
   final Uri site;
 
-  /// Les boîtes et les fichiers ne se relient pas au compte : jamais sur une connexion de la session.
-  final HttpClient _http, _boites, _fichiers;
+  /// Par identité ajoutée, sous le nom que le moteur lui donne ; rien : le compte. Aucune connexion n'est partagée.
+  final _lignes = <String?, _Lignes>{};
+  _Lignes _de(String? aPart) => _lignes[aPart] ??= (http: _client(), boites: _client(), fichiers: _client());
 
   /// Le serveur refuse une app trop ancienne.
   final String _app;
@@ -54,15 +58,28 @@ class Reseau {
   static const _corpsMax = 2 << 20, _trameMax = 1 << 20;
 
   /// Rien : pas de réponse, ou pas celle du serveur.
-  Future<Recue?> demande(String methode, String chemin, Map<String, String> entetes, Uint8List? corps) async {
-    final r = await _essaie(_http, methode, chemin, entetes, corps, max: _corpsMax, patience: _patience * 2);
+  Future<Recue?> demande(
+    String methode,
+    String chemin,
+    Map<String, String> entetes,
+    Uint8List? corps, {
+    String? aPart,
+  }) async {
+    final r = await _essaie(_de(aPart).http, methode, chemin, entetes, corps, max: _corpsMax, patience: _patience * 2);
     _vu(r != null);
     return r;
   }
 
   /// Segment de fichier, sur des connexions qui ne portent rien du compte. Le serveur attend 5 min au plus.
-  Future<Recue?> segment(String methode, String chemin, String jeton, Uint8List? corps, {required int max}) => _essaie(
-    _fichiers,
+  Future<Recue?> segment(
+    String methode,
+    String chemin,
+    String jeton,
+    Uint8List? corps, {
+    required int max,
+    String? aPart,
+  }) => _essaie(
+    _de(aPart).fichiers,
     methode,
     chemin,
     {'Authorization': 'Bearer $jeton', if (corps != null) 'Content-Type': 'application/octet-stream'},
@@ -120,6 +137,7 @@ class Reseau {
   /// Ouvre la connexion [c] ; [ferme] est appelé une fois, qu'elle se soit ouverte ou non.
   Future<void> ouvre(
     int c, {
+    String? aPart,
     required void Function() ouverte,
     required void Function(Uint8List) recu,
     required void Function(int code) ferme,
@@ -140,7 +158,7 @@ class Reseau {
         site.replace(scheme: site.scheme == 'https' ? 'wss' : 'ws', path: '/api/boxes/ws').toString(),
         headers: {_version: _app},
         compression: CompressionOptions.compressionOff,
-        customClient: _boites,
+        customClient: _de(aPart).boites,
       ).timeout(_patience);
     } on Exception {
       return finie(1006);
@@ -170,8 +188,10 @@ class Reseau {
     onEtat = null;
     _coupure?.cancel();
     _voulues.keys.toList().forEach(quitte);
-    _http.close(force: true);
-    _boites.close(force: true);
-    _fichiers.close(force: true);
+    for (final l in _lignes.values) {
+      l.http.close(force: true);
+      l.boites.close(force: true);
+      l.fichiers.close(force: true);
+    }
   }
 }

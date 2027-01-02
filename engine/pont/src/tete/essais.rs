@@ -354,8 +354,8 @@ fn rien_ne_reste_sans_reponse_quand_le_compte_se_ferme() {
         .demandes
         .insert(50, Demande::Creer(1, BTreeSet::new()));
     let code = Zeroizing::new("1234".to_owned());
-    p.tete.attendus.insert(51, Pour::Code(2, code));
-    p.tete.attendus.insert(52, Pour::Dit(3));
+    p.tete.attendre(51, Pour::Code(2, code));
+    p.tete.attendre(52, Pour::Dit(3));
     p.tete.lacher();
     let dits: Vec<_> = p
         .tete
@@ -383,9 +383,9 @@ fn une_ceremonie_a_la_fois() {
 #[test]
 fn verrouillee_les_discussions_cachees_se_recachent() {
     let mut p = Poste::demarrer(disque(), |_| None);
-    p.tete.cachees.montrees = true;
+    p.tete.ici.cachees.montrees = true;
     p.tete.verrouiller();
-    assert!(!p.tete.cachees.montrees);
+    assert!(!p.tete.ici.cachees.montrees);
 }
 
 /// Une rafale d'événements ne refait pas la vue à chacun ; la dernière arrive toujours, la porte et les réponses d'abord.
@@ -395,7 +395,7 @@ fn la_vue_attend_la_fin_d_une_rafale() {
     p.attendre(1_000);
     p.dire(json!({ "e": "heure" }), &[]);
     let change = |p: &mut Poste| {
-        p.tete.cachees.montrees ^= true;
+        p.tete.ici.cachees.montrees ^= true;
         p.t += 1;
         p.dire(json!({ "e": "heure" }), &[]);
     };
@@ -443,4 +443,17 @@ fn temps_de_la_vue() {
         p.dire(json!({ "e": "heure" }), &[]);
     }
     println!("mille événements en une seconde {:?}", debut.elapsed());
+}
+
+#[test]
+fn une_connexion_et_un_enregistrement_reviennent_a_leur_identite() {
+    for (rang, c) in [(0, 7), (3, 7), (3, CONNEXIONS + 7)] {
+        let n = depart::ligne(rang, c);
+        assert_eq!(depart::connexion(n), (rang, 7));
+        assert_eq!(n & CONNEXIONS, c & CONNEXIONS);
+    }
+    for soi in [None, Some([5; 8])] {
+        let nom = depart::prefixe(soi) + "b/x";
+        assert_eq!(depart::a_qui(&nom), (soi, "b/x"));
+    }
 }

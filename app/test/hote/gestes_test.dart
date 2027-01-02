@@ -8,7 +8,7 @@ import 'package:shhgone/hote/hote.dart';
 import 'package:shhgone/hote/moteur.dart' show Action;
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/hote/source_moteur.dart';
-import 'package:shhgone/modele/modele.dart' show Connexion;
+import 'package:shhgone/modele/modele.dart' show Connexion, Texte;
 import 'package:shhgone/modele/source.dart';
 
 import '../ecrans.dart';
@@ -37,13 +37,28 @@ class _Faux implements Hote {
   Future<void> ferme() async {}
 }
 
-Action _vue({bool seul = false, String porte = 'ouverte', String paul = 'paul', String groupe = 'Voisins'}) {
+Action _vue({
+  bool seul = false,
+  String porte = 'ouverte',
+  String paul = 'paul',
+  String groupe = 'Voisins',
+  String? ici,
+}) {
   final gens = {'ik': 'p', 'pseudo': paul};
   return {
     'a': 'vue',
     'porte': porte,
     'connu': 'hugo',
     if (porte == 'ouverte') ...{
+      'identites': {
+        'ici': ici,
+        'pseudo': 'hugo',
+        'non_lus': 0,
+        'ajoutees': [
+          if (ici != null)
+            {'id': ici, 'pseudo': 'k7x', 'nom': 'Vélo', 'fin': null, 'prolongee': 0, 'hors_ligne': false, 'non_lus': 0},
+        ],
+      },
       'compte': {
         'ik': 'moi',
         'pseudo': 'hugo',
@@ -272,5 +287,29 @@ void main() {
     await sain('contacts');
     await touche(t, find.bySemanticsLabel(RegExp('^Demandes de contact')));
     await sain('demandes');
+  });
+
+  testWidgets("un geste commencé sous une identité n'aboutit jamais sous une autre", (t) async {
+    final (s, h) = await _ouvre(t);
+    h.muettes.addAll(['creer_groupe', 'ecrire']);
+    unawaited(s.creeGroupe('Nous', {'p'}));
+    unawaited(s.ecris('p', const Texte('Bonjour')));
+    s.gardeBrouillon('p', '');
+    await t.pump();
+    h.vue(_vue(ici: 'x'));
+    await t.pump();
+    expect((s.moi.nom, s.moi.compte), ('Vélo', 'hugo'));
+    h.attendues['creer_groupe']!.complete({'ik': 'g2'});
+    h.attendues['ecrire']!.completeError(const Refus('reseau'));
+    await t.pump(const Duration(seconds: 1));
+    final sois = {
+      for (final (quoi, c) in h.demandes)
+        if (const {'inviter', 'ecrire', 'local'}.contains(quoi)) c['soi'],
+    };
+    expect(sois, {''});
+    expect(s.brouillon('p'), '');
+    s.gardeBrouillon('p', 'à elle');
+    await t.pump(const Duration(seconds: 1));
+    expect((h.demandes.last.$1, h.demandes.last.$2['soi']), ('local', 'x'));
   });
 }

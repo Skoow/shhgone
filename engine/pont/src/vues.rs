@@ -6,9 +6,9 @@ use shhdrop_core::encoding::b64u;
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::Ik;
 use shhdrop_messagerie::annuaire::Niveau;
-use shhdrop_messagerie::app::App;
-use shhdrop_messagerie::coffres::{Bouclier, Verrou};
-use shhdrop_messagerie::contacts::{DemandeCanal, DemandeRecue};
+use shhdrop_messagerie::app::{App, Soi};
+use shhdrop_messagerie::coffres::{Bouclier, Duree, Jeu, Verrou};
+use shhdrop_messagerie::contacts::{Contacts, DemandeCanal, DemandeRecue};
 use shhdrop_messagerie::conversations::liens::LienVu;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{
@@ -23,6 +23,60 @@ const JOUR: u64 = 86_400_000;
 /// La fiche, et les liens aux administrateurs.
 pub type Groupe = (FicheGroupe, Vec<LienVu>);
 pub type Groupes = BTreeMap<Ik, Groupe>;
+
+/// L'app, vue par une des identités du compte : rien ne s'y lit d'une autre.
+#[derive(Clone, Copy)]
+pub struct Vu<'a> {
+    pub app: &'a App,
+    pub soi: Soi,
+}
+
+impl<'a> Vu<'a> {
+    pub fn discussions(self) -> Option<&'a Discussions> {
+        match self.soi {
+            None => self.app.discussions(),
+            Some(id) => self.app.discussions_de(id),
+        }
+    }
+
+    pub fn conversations(self) -> Option<&'a Conversations> {
+        let c = self.app.contacts()?;
+        match self.soi {
+            None => c.conversations(),
+            Some(id) => c.conversations_de(id),
+        }
+    }
+
+    pub fn jeu(self) -> Option<&'a Jeu> {
+        self.app.contacts()?.prive()?.jeu(self.soi)
+    }
+
+    fn pseudo(self) -> Option<&'a str> {
+        match self.soi {
+            None => self.app.profil().map(|p| &*p.pseudo),
+            Some(id) => Some(&self.app.contacts()?.prive()?.ajoutee(id)?.pseudo),
+        }
+    }
+}
+
+/// Les identités ajoutées, et les messages que chacune n'a pas lus ; la première n'a que ce nombre.
+pub fn identites(app: &App, soi: Soi) -> Value {
+    let non_lus = |soi| {
+        let d = Vu { app, soi }.discussions();
+        let l = d.map_or(Vec::new(), Discussions::liste);
+        l.iter().map(|r| r.non_lus).sum::<usize>()
+    };
+    let l = app.contacts().and_then(Contacts::prive);
+    let l = l.into_iter().flat_map(|p| &p.identites).map(|x| {
+        let fin = match x.duree {
+            Duree::Fixe => None,
+            Duree::Jetable { fin } => Some(fin),
+        };
+        json!({ "id": b64u(&x.id), "pseudo": x.pseudo, "nom": x.nom, "fin": fin,
+            "prolongee": x.prolongee, "hors_ligne": x.hors_ligne, "non_lus": non_lus(Some(x.id)) })
+    });
+    json!({ "ici": soi.map(|id| b64u(&id)), "pseudo": app.profil().map(|p| &p.pseudo), "non_lus": non_lus(None), "ajoutees": l.collect::<Vec<_>>() })
+}
 
 /// « 2027-01 », d'un nombre de mois depuis janvier 1970.
 fn mois(n: u32) -> String {
@@ -44,14 +98,14 @@ pub fn demande(d: &DemandeRecue, groupes: &Groupes) -> Value {
 }
 
 /// Contacts, demandes envoyées, bloqués, discussions. `membres` : le canal dont l'écran montre les membres.
-pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u64) -> Value {
-    let contacts = app.contacts();
+pub fn compte(app: Vu, groupes: &Groupes, membres: Option<&Ik>, maintenant: u64) -> Value {
+    let contacts = app.app.contacts();
     let prive = contacts.and_then(|c| c.prive());
-    let conv = contacts.and_then(|c| c.conversations());
-    let jeu = prive.map(|p| &p.premiere);
+    let conv = app.conversations();
+    let jeu = app.jeu();
     let connus = jeu.map_or(&[][..], |j| &j.contacts);
     let amis = connus.iter().map(|c| {
-        let b = app.bouclier(None, c.ik());
+        let b = app.app.bouclier(app.soi, c.ik());
         json!({ "ik": b64u(c.ik()), "pseudo": c.pseudo(),
             "reconnue": matches!(b, Some(Bouclier::Reconnue(_))), "a_revoir": b == Some(&Bouclier::Perdu),
             "depuis": c.mois().map(mois), "jetable": c.jetable(), "hors": c.hors(),
@@ -69,20 +123,20 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
     let fils = d.map_or(Vec::new(), Discussions::liste);
     let fils = fils.into_iter().map(|r| {
         json!({ "ik": b64u(&r.ik), "epinglee": r.epinglee, "non_lus": r.non_lus,
-            "activite": r.activite, "pseudo": app.nom_garde(&r.ik),
+            "activite": r.activite, "pseudo": app.app.nom_garde(&r.ik),
             "dernier": r.dernier.and_then(|l| ligne(d?, conv, groupes, &r.ik, l, maintenant)) })
     });
     let canaux = conv.into_iter().flat_map(|c| c.canaux().canaux());
     let entrees = conv.into_iter().flat_map(Conversations::demandes_faites);
     let entrees = entrees.map(|(ik, nom)| json!({ "ik": b64u(ik), "nom": nom }));
-    let verrou = app.profil().map(|p| p.verrou.unwrap_or(Verrou::DEFAUT));
+    let verrou = app.app.profil().map(|p| p.verrou.unwrap_or(Verrou::DEFAUT));
     json!({
         "verrou": verrou.map(|v| json!([v.actif, v.delai])),
         "vu_masque": prive.is_some_and(|p| p.vu_masque),
         "introuvable": jeu.is_some_and(|j| j.niveau == Some(Niveau::Introuvable)),
         "depuis": jeu.and_then(|j| j.age).and_then(|a| a.first_chunk().map(|m| mois(u32::from_be_bytes(*m)))),
         "ik": conv.map(|c| b64u(c.identite().certificat().ik())),
-        "pseudo": app.profil().map(|p| &p.pseudo),
+        "pseudo": app.pseudo(),
         "contacts": amis.collect::<Vec<_>>(),
         "notes": d.map(Discussions::notes_neuves),
         "attendues": attendues.map(|c| b64u(&c.ik)).collect::<Vec<_>>(),
@@ -122,8 +176,8 @@ pub fn invitation(l: &Ligne) -> Option<&Invite> {
     }
 }
 
-fn groupe(app: &App, ik: &Ik, (f, liens): &Groupe) -> Value {
-    let jeu = app.contacts().and_then(|c| c.prive()).map(|p| &p.premiere);
+fn groupe(app: Vu, ik: &Ik, (f, liens): &Groupe) -> Value {
+    let jeu = app.jeu();
     let nom = |l: &[u8; 16]| {
         let x = jeu?.liens.iter().find(|x| *x.lien == *l);
         x.map(|x| x.nom.as_str())
@@ -131,7 +185,7 @@ fn groupe(app: &App, ik: &Ik, (f, liens): &Groupe) -> Value {
     let liens = liens.iter().map(
         |l| json!({ "lien": b64u(&*l.lien), "fin": l.fin, "unique": l.seul, "nom": nom(&l.lien) }),
     );
-    let conv = app.contacts().and_then(|c| c.conversations());
+    let conv = app.conversations();
     let la = |x: &Ik| f.membres.iter().any(|m| m.ik == *x);
     let proposes = conv.map_or(&[][..], |c| c.proposes(ik)).iter();
     let candidats = app.discussions().into_iter().flat_map(|d| d.invitations());
@@ -147,7 +201,7 @@ fn groupe(app: &App, ik: &Ik, (f, liens): &Groupe) -> Value {
         .membres
         .iter()
         .map(|m| json!({ "ik": b64u(&m.ik), "pseudo": m.pseudo, "admin": m.administrateur }));
-    let demandes = app.contacts().map(|c| c.demandes_groupe(None, ik));
+    let demandes = app.app.contacts().map(|c| c.demandes_groupe(app.soi, ik));
     let demandes = demandes.iter().flatten().filter(|d| !la(&d.ik));
     let demande = |d: &DemandeCanal| {
         let mut v = arrivee(d);
@@ -173,12 +227,12 @@ fn arrivee(d: &DemandeCanal) -> Value {
 }
 
 /// Un abonné n'apprend que des nombres ; `demandes`, `liste` et `lien` ne sont qu'aux administrateurs.
-fn canal(app: &App, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
-    let contacts = app.contacts()?;
-    let c = contacts.conversations()?.canaux();
+fn canal(app: Vu, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
+    let contacts = app.app.contacts()?;
+    let c = app.conversations()?.canaux();
     let f = c.fiche(ik, maintenant)?;
     let empreinte = |o: &[u8]| b64u(&sha256(o));
-    let demandes = contacts.demandes_canal(None, ik);
+    let demandes = contacts.demandes_canal(app.soi, ik);
     let demandes = demandes.iter().map(arrivee);
     let liste = c.membres(ik).filter(|_| liste).map(|l| {
         let un = l.iter().map(|m| {
@@ -196,18 +250,18 @@ fn canal(app: &App, ik: &Ik, liste: bool, maintenant: u64) -> Option<Value> {
 }
 
 /// Photo du canal, ou de qui demande à entrer, dans un groupe aussi.
-pub fn photo_de_canal(app: &App, ik: &Ik, qui: Option<&[u8; 32]>) -> Option<Vec<u8>> {
-    let contacts = app.contacts()?;
+pub fn photo_de_canal(app: Vu, ik: &Ik, qui: Option<&[u8; 32]>) -> Option<Vec<u8>> {
+    let contacts = app.app.contacts()?;
     let Some(qui) = qui else {
-        return contacts.conversations()?.canaux().fiche(ik, 0)?.photo;
+        return app.conversations()?.canaux().fiche(ik, 0)?.photo;
     };
-    let mut l = contacts.demandes_canal(None, ik);
-    l.extend(contacts.demandes_groupe(None, ik));
+    let mut l = contacts.demandes_canal(app.soi, ik);
+    l.extend(contacts.demandes_groupe(app.soi, ik));
     l.iter().find(|d| d.l == *qui)?.vignette.map(<[u8]>::to_vec)
 }
 
 /// Toutes les lignes d'invitation reçues, avec leur discussion et leur groupe.
-fn recues(app: &App) -> impl Iterator<Item = (Ik, Ik, &Ligne, &Invite)> {
+fn recues(app: Vu<'_>) -> impl Iterator<Item = (Ik, Ik, &Ligne, &Invite)> {
     let l = app.discussions().into_iter();
     l.flat_map(Discussions::invitations).filter_map(|(ik, l)| {
         let ik = *ik;
@@ -223,7 +277,7 @@ fn recues(app: &App) -> impl Iterator<Item = (Ik, Ik, &Ligne, &Invite)> {
 
 /// Invitations à entrer dans un groupe, sans réponse. Ni `s_conv` ni `acces` ne quittent Rust : l'écran
 /// répond par l'identifiant de la ligne.
-fn invitations(app: &App) -> Vec<Value> {
+fn invitations(app: Vu) -> Vec<Value> {
     let attend = recues(app).filter_map(|(ik, groupe, l, quoi)| {
         let Corps::Invitation { nom, .. } = &l.corps else {
             return None;
@@ -238,15 +292,15 @@ fn invitations(app: &App) -> Vec<Value> {
     attend.collect()
 }
 
-fn dedans(app: &App, groupe: &Ik) -> bool {
-    let conv = app.contacts().and_then(|c| c.conversations());
+fn dedans(app: Vu, groupe: &Ik) -> bool {
+    let conv = app.conversations();
     conv.is_some_and(|c| c.groupes().any(|x| x == groupe))
 }
 
 /// Lignes de ce groupe qui n'attendent plus rien : j'y suis entré, ou le candidat est admis. Gardées, elles
 /// inviteraient de nouveau après un départ.
-pub fn repondues(app: &App, groupe: &Ik) -> Vec<(Ik, Id)> {
-    let conv = app.contacts().and_then(|c| c.conversations());
+pub fn repondues(app: Vu, groupe: &Ik) -> Vec<(Ik, Id)> {
+    let conv = app.conversations();
     let Some(f) = conv
         .filter(|_| dedans(app, groupe))
         .and_then(|c| c.fiche(groupe))
@@ -303,7 +357,7 @@ impl Fenetre {
     /// Ce qui a changé depuis la dernière fois ; `None` : rien. Et si un message attend encore de partir.
     pub fn suite(
         &mut self,
-        app: &App,
+        app: Vu,
         groupes: &Groupes,
         ik: &Ik,
         maintenant: u64,
@@ -311,7 +365,7 @@ impl Fenetre {
         let Some(d) = app.discussions() else {
             return (None, false);
         };
-        let conv = app.contacts().and_then(|c| c.conversations());
+        let conv = app.conversations();
         let (l, reste) = self.lignes(d, ik);
         let tout = self.plus > 0;
         let avant: BTreeMap<Id, [u8; 32]> = self.dites.drain(..).collect();

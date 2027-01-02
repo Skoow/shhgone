@@ -31,6 +31,8 @@ final class Plateforme: NSObject {
   func traite(_ appel: FlutterMethodCall, _ rend: @escaping FlutterResult) {
     let a = appel.arguments as? [String: Any] ?? [:]
     let nom = a["nom"] as? String ?? ""
+    // Une clé de puce par identité ajoutée ; sans nom, celle du téléphone.
+    let etiquette = nom.isEmpty ? Self.puce : Self.puce + Data("/\(nom)".utf8)
     switch appel.method {
     case "telephone": hors(fil, rend) { try self.telephone() }
     case "lis": hors(fil, rend) { try self.lis(nom).map { FlutterStandardTypedData(bytes: $0) } }
@@ -40,10 +42,16 @@ final class Plateforme: NSObject {
         try self.garde(nom, cle)
         return nil
       }
-    case "puce": hors(fil, rend) { FlutterStandardTypedData(bytes: try self.publique()) }
+    case "puce": hors(fil, rend) { FlutterStandardTypedData(bytes: try self.publique(etiquette)) }
     case "signe":
       guard let o = (a["enonce"] as? FlutterStandardTypedData)?.data else { return rend(nil) }
-      hors(fil, rend) { FlutterStandardTypedData(bytes: try self.signe(o)) }
+      hors(fil, rend) { FlutterStandardTypedData(bytes: try self.signe(o, etiquette)) }
+    case "oubliePuce":
+      hors(fil, rend) {
+        let e = SecItemDelete([kSecClass: kSecClassKey, kSecAttrApplicationTag: etiquette] as CFDictionary)
+        guard e == errSecSuccess || e == errSecItemNotFound else { throw Refus() }
+        return nil
+      }
     case "creePasskey": passkey(a["options"] as? String, rend, creation: true)
     case "utilisePasskey": passkey(a["options"] as? String, rend, creation: false)
     default: rend(FlutterMethodNotImplemented)
@@ -113,9 +121,9 @@ final class Plateforme: NSObject {
 
   private static let puce = Data("com.shhgone.app.puce".utf8)
 
-  private func privee() throws -> SecKey {
+  private func privee(_ etiquette: Data) throws -> SecKey {
     let q: [CFString: Any] = [
-      kSecClass: kSecClassKey, kSecAttrApplicationTag: Self.puce, kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
+      kSecClass: kSecClassKey, kSecAttrApplicationTag: etiquette, kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
       kSecReturnRef: true,
     ]
     var r: CFTypeRef?
@@ -131,21 +139,21 @@ final class Plateforme: NSObject {
       kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256,
       kSecAttrTokenID: kSecAttrTokenIDSecureEnclave,
       kSecPrivateKeyAttrs: [
-        kSecAttrIsPermanent: true, kSecAttrApplicationTag: Self.puce, kSecAttrAccessControl: droits,
+        kSecAttrIsPermanent: true, kSecAttrApplicationTag: etiquette, kSecAttrAccessControl: droits,
       ] as [CFString: Any],
     ]
     guard let k = SecKeyCreateRandomKey(a as CFDictionary, nil) else { throw Refus() }
     return k
   }
 
-  private func publique() throws -> Data {
-    guard let p = SecKeyCopyPublicKey(try privee()), let o = SecKeyCopyExternalRepresentation(p, nil)
+  private func publique(_ etiquette: Data) throws -> Data {
+    guard let p = SecKeyCopyPublicKey(try privee(etiquette)), let o = SecKeyCopyExternalRepresentation(p, nil)
     else { throw Refus() }
     return o as Data
   }
 
-  private func signe(_ o: Data) throws -> Data {
-    let s = SecKeyCreateSignature(try privee(), .ecdsaSignatureMessageX962SHA256, o as CFData, nil)
+  private func signe(_ o: Data, _ etiquette: Data) throws -> Data {
+    let s = SecKeyCreateSignature(try privee(etiquette), .ecdsaSignatureMessageX962SHA256, o as CFData, nil)
     guard let s else { throw Refus() }
     return s as Data
   }

@@ -17,11 +17,11 @@ use shhdrop_core::compte::{cle_prive, cle_profil};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{Corps as CorpsHttp, Methode, Niveau, Requete};
-use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture};
+use shhdrop_messagerie::app::{self, Action, App, Evenement, Moment, Ouverture, Soi};
 use shhdrop_messagerie::appels as appels_moteur;
 use shhdrop_messagerie::canaux::{Evenement as K, Geste};
 use shhdrop_messagerie::coffres::{
-    self, Coffre, Echec, Ecrit, Lu, NomLien, Sorte, Telephone, Verrou, clair, decouper,
+    self, Coffre, Echec, Ecrit, IdIdentite, Lu, NomLien, Sorte, Telephone, Verrou, clair, decouper,
     donnees_authentifiees, json_du_clair, mois_de,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue};
@@ -117,6 +117,7 @@ enum Pour {
     Retenir(Sorte, u64),
     Appareil(u64),
     Jetons(u64),
+    Depart(u64),
     Boite(u64, Id, Option<u64>),
     /// Vrai : des messages s'effacent, leurs pièces avec.
     Fil(u64, bool),
@@ -149,6 +150,12 @@ enum Demande {
     Lier(u64, String, u16),
     /// Blocage gardé sans réseau, enfin fait.
     Bloquer(Ik),
+    /// Ouverture d'une identité ajoutée.
+    Identite(IdIdentite),
+    /// Identité remise en ligne, ou non : elle s'ouvre aussitôt.
+    EnLigne(u64),
+    /// Identité à créer : elle devient celle de l'écran.
+    Nouvelle(u64),
     /// Rien à en dire.
     Muette,
 }
@@ -172,6 +179,8 @@ enum Fini {
     /// Vrai : l'original est à sa place, le message peut repartir.
     Retrouve(u64, Ik, Id, bool),
     Ouverte(u64, Option<Secret>),
+    /// Énoncé signé par la clé de puce d'une identité ajoutée : la clé, la signature.
+    Signee(u64, Option<([u8; 65], Vec<u8>)>),
     /// Preuve anti-robot pour demander à entrer par ce lien de groupe.
     Prouve(u64, Zeroizing<[u8; 16]>, Result<Vec<u8>, Mot>),
     Etat(Option<Recue>),
@@ -187,13 +196,69 @@ struct Installe {
     autre: Option<Vec<String>>,
 }
 
+/// Ce que la tête tient d'une identité du compte, à part de toutes les autres.
+#[derive(Default)]
+struct Tenue {
+    /// Rang de ses connexions ; 0 : la première identité.
+    rang: u64,
+    /// Identité ajoutée : ses enregistrements tels que sur le disque, pour la rouvrir sans tout relire.
+    reserve: BTreeMap<String, Secret>,
+    /// Hors ligne, sa clé de demandes est renouvelée une fois par ouverture du compte.
+    renouvelee: bool,
+    /// Lignes de discussion gardées, pour effacer toutes celles d'une personne.
+    noms: BTreeSet<String>,
+    /// Pièces copiées que leur message ne nomme pas encore.
+    copiees: BTreeSet<(Ik, Id)>,
+    recues: Vec<DemandeRecue>,
+    /// Brouillons, favoris, catégories : l'écran les lit, pas la tête.
+    local: Option<Secret>,
+    cachees: Cachees,
+    /// Bloqués sans réseau, avec leur nom : déjà cachés, à fermer dès les conversations ouvertes.
+    a_bloquer: BTreeMap<Ik, String>,
+    a_montrer: BTreeSet<Ik>,
+    /// Fiches des groupes où nous sommes, relues seulement quand elles changent.
+    groupes: Groupes,
+    /// Canal dont l'écran montre les membres.
+    membres_voulus: Option<Ik>,
+    en_route: BTreeSet<Ik>,
+    /// Discussions que l'écran regarde.
+    regardes: BTreeMap<Ik, vues::Fenetre>,
+}
+
+impl Tenue {
+    /// Enregistrement gardé sous ce nom ; les autres sont au moteur.
+    fn relire(&mut self, nom: &str, o: Secret) {
+        match nom {
+            "local" => self.local = Some(o),
+            "cachees" => self.cachees = Cachees::lire(&o).unwrap_or_default(),
+            "a_bloquer" => {
+                let l = serde_json::from_slice::<Vec<(String, String)>>(&o).unwrap_or_default();
+                let l = l.into_iter();
+                let l = l.filter_map(|(ik, x)| Some((octets(Some(&ik))?, x)));
+                self.a_bloquer = l.collect();
+            }
+            _ if nom.starts_with("f/") => {
+                self.noms.insert(nom.to_owned());
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Ce que l'appareil garde d'une identité ajoutée, déchiffré : l'état de l'appareil, les conversations, les discussions.
+type Reprise = (
+    Option<Secret>,
+    Vec<conversations::Enregistrement>,
+    Vec<discussions::Enregistrement>,
+);
+
 pub struct Tete {
     lien: Lien,
     reglage: Reglage,
     telephone: Telephone,
     demarrage: Option<String>,
     date_ms: Option<u64>,
-    flots: Vec<Flot<Fini>>,
+    flots: Vec<(Soi, Flot<Fini>)>,
     /// Une cérémonie de la personne à la fois.
     occupe: bool,
 
@@ -221,26 +286,27 @@ pub struct Tete {
     /// Enregistrements du disque, scellés, jusqu'à l'ouverture de la machine.
     gardes: Vec<(String, Secret)>,
     app: Option<App>,
-    attendus: BTreeMap<u64, Pour>,
+    /// Identité pour qui la tête travaille ; la première entre deux événements.
+    soi: Soi,
+    /// Celle que l'écran montre.
+    vue: Soi,
+    ici: Tenue,
+    autres: BTreeMap<Soi, Tenue>,
+    /// Rangs déjà donnés.
+    rangs: u64,
+    attendus: BTreeMap<u64, (Soi, Pour)>,
     demandes: BTreeMap<u64, Demande>,
     file: VecDeque<Evenement>,
     /// Demandes qui veulent une ouverture finie.
-    retenus: VecDeque<(u64, Evenement)>,
+    retenus: VecDeque<(Soi, u64, Evenement)>,
     versions: BTreeMap<Id, u64>,
-    /// Lignes de discussion gardées, pour effacer toutes celles d'une personne.
-    noms: BTreeSet<String>,
-    /// Pièces copiées que leur message ne nomme pas encore.
-    copiees: BTreeSet<(Ik, Id)>,
     /// Dernier coffre scellé lu ou écrit, et son numéro.
     coffres: [(u64, Vec<u8>); 2],
     ouverte: bool,
-    recues: Vec<DemandeRecue>,
     /// Réponses à l'écran, dites après la vue qu'elles ont changée.
     fins: Vec<Value>,
-    local: Option<Secret>,
-    cachees: Cachees,
-    /// Bloqués sans réseau, avec leur nom : déjà cachés, à fermer dès les conversations ouvertes.
-    a_bloquer: BTreeMap<Ik, String>,
+    /// Réglages de l'écran, pour toutes les identités.
+    reglages: Option<Secret>,
     appels: Appels,
 
     reveil_app: Option<u64>,
@@ -249,20 +315,12 @@ pub struct Tete {
     a_relever: Option<u64>,
     a_verifier: Option<u64>,
 
-    a_montrer: BTreeSet<Ik>,
-    /// Fiches des groupes où nous sommes, relues seulement quand elles changent.
-    groupes: Groupes,
-    /// Canal dont l'écran montre les membres.
-    membres_voulus: Option<Ik>,
-    en_route: BTreeSet<Ik>,
     ecart_dit: u64,
     montre: [u8; 32],
     porte: &'static str,
     /// Heure à partir de laquelle la vue se refait pour un simple événement.
     vue_a: u64,
     vue_due: bool,
-    /// Discussions que l'écran regarde.
-    regardes: BTreeMap<Ik, vues::Fenetre>,
     reveil: Option<u64>,
 }
 
@@ -271,6 +329,20 @@ pub fn du_compte(c: &Coffret) -> impl Iterator<Item = (String, Option<Secret>)> 
     [COMPTE, ANCRE, VEILLE]
         .map(|x| (c.range(x), None))
         .into_iter()
+}
+
+/// Ce que les identités ont en commun : le coffre, et elles-mêmes.
+fn partage(e: &C) -> bool {
+    matches!(
+        e,
+        C::Debloquer { .. }
+            | C::MasquerVu { .. }
+            | C::CreerIdentite { .. }
+            | C::OuvrirIdentite { .. }
+            | C::SupprimerIdentite { .. }
+            | C::HorsLigne { .. }
+            | C::ProlongerIdentite { .. }
+    )
 }
 
 fn rang(s: Sorte) -> usize {
@@ -317,6 +389,26 @@ fn cle_de(o: Option<Secret>) -> Option<Cle> {
     let mut k = Cle::default();
     (o.len() == 32).then(|| k.copy_from_slice(&o))?;
     Some(k)
+}
+
+/// Nom de compte tiré au hasard, sans lettres qui se confondent : il ne dit rien de la personne.
+fn nom_de_compte() -> Option<String> {
+    const LETTRES: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+    let mut o = [0u8; 10];
+    getrandom::fill(&mut o).ok()?;
+    Some(
+        o[..10]
+            .iter()
+            .map(|x| char::from(LETTRES[usize::from(x % 32)]))
+            .collect(),
+    )
+}
+
+/// Ligne de discussion gardée sous ce nom.
+fn ligne(nom: &str, octets: Secret) -> Option<discussions::Enregistrement> {
+    let (ik, cle) = nom.strip_prefix("f/")?.split_once('/')?;
+    let (ik, cle) = (self::octets(Some(ik))?, cle.parse().ok());
+    Some(discussions::Enregistrement { ik, cle, octets })
 }
 
 fn octets<const N: usize>(s: Option<&str>) -> Option<[u8; N]> {
@@ -396,36 +488,31 @@ impl Tete {
             attente: None,
             gardes,
             app: None,
+            soi: None,
+            vue: None,
+            ici: Tenue::default(),
+            autres: BTreeMap::new(),
+            rangs: 0,
             attendus: BTreeMap::new(),
             demandes: BTreeMap::new(),
             file: VecDeque::new(),
             retenus: VecDeque::new(),
             versions: BTreeMap::new(),
-            noms: BTreeSet::new(),
-            copiees: BTreeSet::new(),
             coffres: Default::default(),
             ouverte: false,
-            recues: Vec::new(),
             fins: Vec::new(),
-            local: None,
-            cachees: Cachees::default(),
-            a_bloquer: BTreeMap::new(),
+            reglages: None,
             appels: Appels::default(),
             reveil_app: None,
             a_ouvrir: None,
             essais: 0,
             a_relever: None,
             a_verifier: None,
-            a_montrer: BTreeSet::new(),
-            groupes: BTreeMap::new(),
-            membres_voulus: None,
-            en_route: BTreeSet::new(),
             ecart_dit: 0,
             montre: [0; 32],
             porte: "",
             vue_a: 0,
             vue_due: false,
-            regardes: BTreeMap::new(),
             reveil: None,
         };
         t.reprendre(r.entier("t")?);
@@ -527,6 +614,271 @@ impl Tete {
         std::mem::take::<Sortie>(&mut p.sortie).en_octets()
     }
 
+    // ------------------------------------------------------------ identités
+
+    /// `f` au nom de l'identité `soi` : ce que la tête tient, demande et range est alors à elle.
+    fn chez<R>(&mut self, soi: Soi, f: impl FnOnce(&mut Self) -> R) -> R {
+        let avant = self.passer(soi);
+        let r = f(self);
+        self.passer(avant);
+        r
+    }
+
+    fn passer(&mut self, soi: Soi) -> Soi {
+        if soi != self.soi {
+            let elle = self.autres.remove(&soi).unwrap_or_else(|| {
+                self.rangs += 1;
+                Tenue {
+                    rang: self.rangs,
+                    ..Tenue::default()
+                }
+            });
+            let avant = std::mem::replace(&mut self.ici, elle);
+            self.autres.insert(self.soi, avant);
+        }
+        std::mem::replace(&mut self.soi, soi)
+    }
+
+    fn a_chacune(&mut self, mut f: impl FnMut(&mut Self)) {
+        let l: Vec<Soi> = self.autres.keys().copied().collect();
+        f(self);
+        for soi in l {
+            self.chez(soi, &mut f);
+        }
+    }
+
+    fn lancer(&mut self, f: Flot<Fini>) {
+        self.flots.push((self.soi, f));
+    }
+
+    fn attendre(&mut self, n: u64, pour: Pour) {
+        self.attendus.insert(n, (self.soi, pour));
+    }
+
+    fn pousser(&mut self, e: Evenement) {
+        self.file.push_back(match (self.soi, e) {
+            (Some(id), Evenement::Contacts(e)) if !partage(&e) => {
+                let evenement = Box::new(e);
+                Evenement::Contacts(C::De { id, evenement })
+            }
+            (Some(id), Evenement::Discussions(evenement)) => {
+                Evenement::DiscussionsDe { id, evenement }
+            }
+            (_, e) => e,
+        });
+    }
+
+    fn vu(&self) -> Option<vues::Vu<'_>> {
+        let (app, soi) = (self.app.as_ref()?, self.soi);
+        Some(vues::Vu { app, soi })
+    }
+
+    fn discussions(&self) -> Option<&discussions::Discussions> {
+        self.vu()?.discussions()
+    }
+
+    /// Nom de cette identité ajoutée pour l'hôte : ses connexions et sa clé de puce sont sous lui, à part.
+    fn a_part(&self) -> Option<String> {
+        let (id, k) = (self.soi?, self.k_contenu.as_ref()?);
+        Some(Coffret::nouveau(k).range(&format!("i/{}", b64u(&id))))
+    }
+
+    /// Identités ajoutées du coffre.
+    fn identites(&self) -> Vec<IdIdentite> {
+        let p = self.app.as_ref().and_then(App::contacts);
+        let p = p.and_then(contacts::Contacts::prive);
+        p.map_or(Vec::new(), |p| p.identites.iter().map(|x| x.id).collect())
+    }
+
+    /// L'écran montre `soi` ; ce qu'il regardait de l'autre se ferme.
+    fn choisir(&mut self, soi: Soi) {
+        if soi == self.vue {
+            return;
+        }
+        self.a_chacune(|x| {
+            x.ici.regardes.clear();
+            x.ici.membres_voulus = None;
+            x.ici.cachees.montrees = false;
+        });
+        self.vue = soi;
+        self.tout_montrer();
+    }
+
+    /// Identité, autre que `soi`, dont un appel vit.
+    fn appel_ailleurs(&self, soi: Soi) -> Option<Soi> {
+        let app = self.app.as_ref()?;
+        self.appels.vivant(app, self.t()).filter(|x| *x != soi)
+    }
+
+    /// Les clés de puce des identités ajoutées ; le compte quitte ce téléphone.
+    fn oublier_puces(&mut self) {
+        self.a_chacune(|x| {
+            if let Some(cle) = x.a_part() {
+                x.dire(json!({ "a": "puce_oublier", "cle": cle }));
+            }
+        });
+    }
+
+    fn recacher(&mut self) {
+        self.a_chacune(|x| x.ici.cachees.montrees = false);
+    }
+
+    /// Ce que l'appareil garde de l'identité ajoutée `id`, à donner au moteur.
+    fn reprise(&mut self, id: IdIdentite) -> Reprise {
+        self.chez(Some(id), |x| {
+            let mut r = Reprise::default();
+            let Some(c) = x.k_contenu.as_ref().map(|k| Coffret::nouveau(k)) else {
+                return r;
+            };
+            let prefixe = x.nom("");
+            for (nom, o) in &x.ici.reserve {
+                let Some((_, o)) = c.ouvrir(&c.range(nom), o) else {
+                    continue;
+                };
+                let nom = &nom[prefixe.len()..];
+                if nom == "appareil" {
+                    r.0 = Some(o);
+                } else if let Some(b) = depart::boite(nom, &o) {
+                    r.1.push(b);
+                } else if let Some(f) = ligne(nom, o) {
+                    r.2.push(f);
+                }
+            }
+            r
+        })
+    }
+
+    /// Le compte ne s'ouvre pas encore : les messages gardés des identités ajoutées se lisent déjà.
+    fn lire_identites(&mut self) {
+        let l: Vec<IdIdentite> = self.autres.keys().flatten().copied().collect();
+        for id in l {
+            let lue = self.chez(Some(id), |x| {
+                let la = |nom| x.ici.reserve.contains_key(&x.nom(nom));
+                x.discussions().is_some() || la("depart") || !la("appareil")
+            });
+            if !lue {
+                self.ouvrir_identite(id);
+            }
+        }
+    }
+
+    fn ouvrir_identite(&mut self, id: IdIdentite) {
+        let (appareil, enregistrements, discussions) = self.reprise(id);
+        let demande = self.lien.prendre().numero();
+        self.demandes.insert(demande, Demande::Identite(id));
+        self.pousser(Evenement::OuvrirIdentite {
+            demande,
+            id,
+            appareil,
+            enregistrements,
+            discussions,
+        });
+    }
+
+    /// Ouvre les identités ajoutées qui ne le sont pas ; oublie celles que le coffre n'a plus.
+    fn ouvrir_identites(&mut self) {
+        let Some(p) = self.app.as_ref().and_then(App::contacts) else {
+            return;
+        };
+        let Some(p) = p.prive() else { return };
+        let l: Vec<_> = p.identites.iter().map(|x| (x.id, x.hors_ligne)).collect();
+        for (id, hors_ligne) in &l {
+            let (id, soi) = (*id, Some(*id));
+            let en_cours =
+                (self.demandes.values()).any(|d| matches!(d, Demande::Identite(x) if *x == id));
+            let faite = self.chez(soi, |x| {
+                let ouverte = x.conversations().is_some();
+                ouverte
+                    || x.ici.reserve.contains_key(&x.nom("depart"))
+                    || *hors_ligne && x.ici.renouvelee
+            });
+            if en_cours || faite {
+                continue;
+            }
+            self.ouvrir_identite(id);
+        }
+        let gardees: Vec<IdIdentite> = self.autres.keys().flatten().copied().collect();
+        for id in gardees {
+            if !l.iter().any(|x| x.0 == id) {
+                self.chez(Some(id), |x| {
+                    if !x.ici.reserve.contains_key(&x.nom("depart")) {
+                        x.oublier_identite(None, Pour::Rien);
+                    }
+                });
+            }
+        }
+    }
+
+    /// Plus rien de cette identité ajoutée sur l'appareil, sinon la note de son départ.
+    fn oublier_identite(&mut self, note: Option<Secret>, pour: Pour) {
+        let (prefixe, garde) = (self.nom(""), note.is_some());
+        let l = self.ici.reserve.keys();
+        let l = l.map(|x| (x[prefixe.len()..].to_owned(), None));
+        let mut l: Vec<_> = l.filter(|x| x.0 != "depart").collect();
+        if garde || self.ici.reserve.contains_key(&self.nom("depart")) {
+            l.push(("depart".to_owned(), note));
+        }
+        if l.is_empty() && matches!(pour, Pour::Rien) {
+            return;
+        }
+        self.garder(l, pour);
+        let rang = self.ici.rang;
+        let reserve = std::mem::take(&mut self.ici.reserve);
+        self.ici = Tenue {
+            rang,
+            reserve,
+            ..Tenue::default()
+        };
+        if let Some(cle) = self.a_part() {
+            self.dire(json!({ "a": "puce_oublier", "cle": cle }));
+        }
+        if self.vue == self.soi {
+            self.vue = None;
+            self.tout_montrer();
+        }
+        self.balayer();
+    }
+
+    fn identite_ouverte(&mut self, demande: u64, r: Result<IdIdentite, contacts::Erreur>) {
+        match self.demandes.remove(&demande) {
+            Some(Demande::Identite(id)) if r.is_ok() => self.chez(Some(id), |x| {
+                x.ici.renouvelee = true;
+                x.bloquer_gardes();
+                x.relever();
+            }),
+            Some(Demande::Nouvelle(n)) => {
+                // Le serveur n'a pas répondu : elle est au coffre, et s'ouvrira avec lui.
+                self.rendre(
+                    n,
+                    r.as_ref().copied().map_err(mot_contact),
+                    |id| json!({ "identite": b64u(&id) }),
+                );
+                if let Ok(id) = r {
+                    self.choisir(Some(id));
+                }
+            }
+            Some(Demande::Ecran(n)) => {
+                self.rendre(n, r.map(drop).map_err(|e| mot_contact(&e)), |()| json!({}));
+            }
+            _ => {}
+        }
+    }
+
+    /// Les bloqués sans réseau, enfin dits au serveur.
+    fn bloquer_gardes(&mut self) {
+        for (ik, nom) in self.ici.a_bloquer.clone() {
+            let demande = self.lien.prendre().numero();
+            self.demandes.insert(demande, Demande::Bloquer(ik));
+            let e = C::Conversations(V::Bloquer { demande, ik, nom });
+            self.pousser(Evenement::Contacts(e));
+        }
+    }
+
+    /// Nom d'un enregistrement de cette identité.
+    fn nom(&self, x: &str) -> String {
+        depart::prefixe(self.soi) + x
+    }
+
     fn t(&self) -> u64 {
         self.lien.prendre().t
     }
@@ -565,14 +917,14 @@ impl Tete {
             }
             "media" => {
                 let e = appels::media(r)?;
-                self.file.push_back(e);
+                self.pousser(e);
             }
             "reseau" => {
                 self.maintenant();
                 if let Some(d) = &mut self.depart {
                     d.evenement(&self.lien, suppression::Evenement::ReseauRevenu);
                 }
-                self.file.push_back(Evenement::ReseauRevenu);
+                self.pousser(Evenement::ReseauRevenu);
             }
             "avant" => {
                 let verrou = self.compte.as_ref().map(|c| c.verrou);
@@ -584,13 +936,13 @@ impl Tete {
                     self.verrouiller();
                 }
                 self.maintenant();
-                self.file.push_back(Evenement::PremierPlan);
+                self.pousser(Evenement::PremierPlan);
             }
             "arriere" => {
                 self.partie = Some(self.t());
-                self.cachees.montrees = false;
+                self.recacher();
                 self.a_relever = None;
-                self.file.push_back(Evenement::ArrierePlan);
+                self.pousser(Evenement::ArrierePlan);
             }
             _ => {
                 let n = r.entier("n")?;
@@ -704,15 +1056,26 @@ impl Tete {
                 self.partir(Some(n), false);
                 return Some(Ok(()));
             }
-            _ => return self.demander_au_moteur(n, &quoi, r),
+            _ => {
+                // `soi` : l'identité pour qui l'écran demande, même s'il en a changé depuis ; vide : la première.
+                let soi = match r.mot("soi") {
+                    None => self.vue,
+                    Some("") => None,
+                    Some(x) => Some(octets(Some(x))?),
+                };
+                if soi.is_some_and(|id| !self.identites().contains(&id)) {
+                    return Some(Err("absent"));
+                }
+                return self.chez(soi, |x| x.demander_au_moteur(n, &quoi, r));
+            }
         };
         self.occupe = true;
-        self.flots.push(flot);
+        self.lancer(flot);
         Some(Ok(()))
     }
 
     fn demander_au_moteur(&mut self, n: u64, quoi: &str, r: &mut Recu) -> Option<Result<(), Mot>> {
-        if quoi == "local" {
+        if matches!(quoi, "local" | "reglages") {
             let o = r.octets("o")?;
             if o.len() > LOCAL_MAX {
                 return None;
@@ -720,8 +1083,14 @@ impl Tete {
             if self.k_contenu.is_none() || self.verrouille {
                 return Some(Err("absent"));
             }
-            self.garder(vec![("local".to_owned(), Some(o.clone()))], Pour::Rien);
-            self.local = Some(o);
+            let l = vec![(quoi.to_owned(), Some(o.clone()))];
+            if quoi == "local" {
+                self.garder(l, Pour::Rien);
+                self.ici.local = Some(o);
+            } else {
+                self.chez(None, |x| x.garder(l, Pour::Rien));
+                self.reglages = Some(o);
+            }
             self.reussir(n, json!({}));
             return Some(Ok(()));
         }
@@ -729,18 +1098,34 @@ impl Tete {
             return Some(Err("absent"));
         }
         match quoi {
+            "choisir_identite" => {
+                let soi = match r.mot("identite") {
+                    Some(x) => Some(octets(Some(x))?),
+                    None => None,
+                };
+                if soi.is_some_and(|id| !self.identites().contains(&id)) {
+                    return Some(Err("absent"));
+                }
+                // L'écran d'un appel ne se perd pas.
+                if self.appel_ailleurs(soi).is_some() {
+                    return Some(Err("occupe"));
+                }
+                self.choisir(soi);
+                self.reussir(n, json!({}));
+                return Some(Ok(()));
+            }
             "cacher" => {
                 let (ik, oui) = (octets(r.mot("ik"))?, r.vrai("oui")?);
-                if oui && self.cachees.chiffres() == 0 {
+                if oui && self.ici.cachees.chiffres() == 0 {
                     return Some(Err("refuse"));
                 }
-                let qui = &mut self.cachees.qui;
+                let qui = &mut self.ici.cachees.qui;
                 if oui {
                     qui.insert(ik);
                 } else {
                     qui.remove(&ik);
                 }
-                self.cachees.montrees = false;
+                self.ici.cachees.montrees = false;
                 self.garder_cachees(Pour::Rien);
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
@@ -748,7 +1133,7 @@ impl Tete {
             "code_cachees" => {
                 let code = r.mot("code")?;
                 let sel = cles::tirer(&hasard()).ok()?;
-                if !cachees::valable(code) || self.cachees.poser(code, *sel).is_err() {
+                if !cachees::valable(code) || self.ici.cachees.poser(code, *sel).is_err() {
                     return Some(Err("refuse"));
                 }
                 self.garder_cachees(Pour::Rien);
@@ -757,7 +1142,7 @@ impl Tete {
             }
             "montrer_cachees" => {
                 let code = Zeroizing::new(r.mot("code")?.to_owned());
-                if cachees::valable(&code) && self.cachees.compter(self.heure()) {
+                if cachees::valable(&code) && self.ici.cachees.compter(self.heure()) {
                     self.garder_cachees(Pour::Code(n, code));
                 } else {
                     self.reussir(n, json!({}));
@@ -765,7 +1150,7 @@ impl Tete {
                 return Some(Ok(()));
             }
             "recacher" => {
-                self.cachees.montrees = false;
+                self.ici.cachees.montrees = false;
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
             }
@@ -776,11 +1161,11 @@ impl Tete {
                 let Some(nom) = self.pseudo(&ik).or(garde.map(str::to_owned)) else {
                     return Some(Err("absent"));
                 };
-                self.a_bloquer.insert(ik, nom);
+                self.ici.a_bloquer.insert(ik, nom);
                 self.garder_blocages(Pour::Dit(n));
                 return Some(Ok(()));
             }
-            "debloquer" if self.a_bloquer.remove(&octets(r.mot("ik"))?).is_some() => {
+            "debloquer" if self.ici.a_bloquer.remove(&octets(r.mot("ik"))?).is_some() => {
                 self.garder_blocages(Pour::Dit(n));
                 return Some(Ok(()));
             }
@@ -796,21 +1181,21 @@ impl Tete {
                 };
                 let l = self.lien.clone();
                 let preuve = async move { Fini::Prouve(n, lien, porte::preuve_groupe(l).await) };
-                self.flots.push(Box::pin(preuve));
+                self.lancer(Box::pin(preuve));
                 return Some(Ok(()));
             }
             "piece" => return self.ouvrir_piece(n, r),
             "regarder" => {
                 let ik = octets(r.mot("ik"))?;
-                self.regardes.entry(ik).or_default().remonter();
-                self.a_montrer.insert(ik);
+                self.ici.regardes.entry(ik).or_default().remonter();
+                self.ici.a_montrer.insert(ik);
                 self.reussir(n, json!({}));
                 return Some(Ok(()));
             }
             "photo_de_groupe" => {
                 let ik = octets(r.mot("ik"))?;
-                let f = self.groupes.get(&ik).and_then(|(f, _)| f.photo.clone());
-                let (app, qui) = (self.app.as_ref(), octets(r.mot("qui")));
+                let f = self.ici.groupes.get(&ik).and_then(|(f, _)| f.photo.clone());
+                let (app, qui) = (self.vu(), octets(r.mot("qui")));
                 let f = f.filter(|_| qui.is_none());
                 match f.or_else(|| vues::photo_de_canal(app?, &ik, qui.as_ref())) {
                     Some(o) => self.rendre_octets(n, Zeroizing::new(o)),
@@ -857,11 +1242,44 @@ impl Tete {
             })
         };
         // Les gestes d'un groupe, avec les mêmes mots.
-        let conv = self.app.as_ref().and_then(App::contacts);
-        let conv = conv.and_then(|c| c.conversations());
+        let conv = self.conversations();
         let en_canal = ik().is_some_and(|ik| conv.is_some_and(|c| c.canaux().avec(&ik)));
         let mut suite = Demande::Ecran(n);
+        let identite = || octets(r.mot("identite"));
         let e = match quoi {
+            // `jours` : 0 pour une fixe, 7 pour une jetable ; le serveur tient la durée.
+            "creer_identite" => {
+                suite = Demande::Nouvelle(n);
+                contact(C::CreerIdentite {
+                    demande,
+                    pseudo: nom_de_compte()?,
+                    nom: r.mot("nom")?.to_owned(),
+                    jours: r.entier("jours")?.try_into().ok()?,
+                    niveau: Niveau::Trouvable,
+                })
+            }
+            "prolonger_identite" => contact(C::ProlongerIdentite {
+                demande,
+                id: identite()?,
+            }),
+            "hors_ligne" => {
+                suite = Demande::EnLigne(n);
+                contact(C::HorsLigne {
+                    demande,
+                    id: identite()?,
+                    oui: r.vrai("oui")?,
+                })
+            }
+            "supprimer_identite" => {
+                let id = identite()?;
+                let (appareil, enregistrements, _) = self.reprise(id);
+                contact(C::SupprimerIdentite {
+                    demande,
+                    id,
+                    appareil,
+                    enregistrements,
+                })
+            }
             "ajouter" => {
                 suite = Demande::Ajouter(n, message(), false);
                 let pseudo = r.mot("pseudo")?.to_owned();
@@ -908,7 +1326,7 @@ impl Tete {
             // Le téléphone d'où il a écrit en dernier.
             "reconnaitre" => {
                 let ik = ik()?;
-                let d = self.app.as_ref().and_then(App::discussions);
+                let d = self.discussions();
                 let cle = d.and_then(|d| d.telephone(&ik));
                 let Some(reconnue) = cle.and_then(|c| Reconnue::nouvelle(ik, *c, None)) else {
                     return Some(Err("absent"));
@@ -982,11 +1400,11 @@ impl Tete {
             // Lien permanent, neuf à chaque fois ; l'ancien ne mène plus nulle part.
             "lien_canal" => administrer(Geste::Lien(r.vrai("oui")?.then_some(0))),
             "membres_canal" => {
-                self.membres_voulus = ik();
+                self.ici.membres_voulus = ik();
                 self.reussir(n, json!({}));
-                if let Some(ik) = self.membres_voulus {
+                if let Some(ik) = self.ici.membres_voulus {
                     let e = C::Conversations(V::Canal(K::Membres { ik }));
-                    self.file.push_back(Evenement::Contacts(e));
+                    self.pousser(Evenement::Contacts(e));
                 }
                 return Some(Ok(()));
             }
@@ -1050,8 +1468,7 @@ impl Tete {
             // Le nom ne quitte pas le coffre de la personne.
             "nommer_lien" => {
                 let (ik, lien) = (ik()?, lire_lien(r.mot("lien")?).ok());
-                let c = self.app.as_ref().and_then(App::contacts);
-                let l = c.and_then(|c| c.conversations());
+                let l = self.conversations();
                 let l = l.map(|c| c.liens_groupe(&ik)).unwrap_or_default();
                 let Some(l) = l.into_iter().find(|l| Some(&l.lien) == lien.as_ref()) else {
                     return Some(Err("absent"));
@@ -1077,7 +1494,7 @@ impl Tete {
             },
             "admettre" => {
                 let (groupe, id) = (ik()?, id()?);
-                let d = self.app.as_ref().and_then(App::discussions);
+                let d = self.discussions();
                 let l = d.and_then(|d| d.ligne(&groupe, &id));
                 let Some((Invite::Candidat { ik, acces }, Some(par))) =
                     l.and_then(|l| Some((vues::invitation(l)?, l.auteur)))
@@ -1089,7 +1506,7 @@ impl Tete {
             }
             "accepter_invitation" => {
                 let (ik, id) = (ik()?, id()?);
-                let d = self.app.as_ref().and_then(App::discussions);
+                let d = self.discussions();
                 match d.and_then(|d| vues::invitation(d.ligne(&ik, &id)?)) {
                     Some(Invite::Recue { s_conv, acces }) => {
                         contact(C::Conversations(V::EntrerGroupe {
@@ -1199,8 +1616,7 @@ impl Tete {
                 let ids = r.liste("ids")?.iter().map(|x| octets(x.as_str()));
                 let (ik, ids) = (ik()?, ids.collect::<Option<Vec<Id>>>()?);
                 self.reussir(n, json!({}));
-                self.file
-                    .push_back(Evenement::Discussions(D::Vus { ik, ids }));
+                self.pousser(Evenement::Discussions(D::Vus { ik, ids }));
                 return Some(Ok(()));
             }
             _ => return None,
@@ -1213,7 +1629,7 @@ impl Tete {
             self.confier(demande, e);
         } else {
             // L'ouverture finit d'abord, réussie ou non : elle se refait sans attendre son heure.
-            self.retenus.push_back((demande, e));
+            self.retenus.push_back((self.soi, demande, e));
             self.a_ouvrir = self.a_ouvrir.map(|_| self.t());
         }
         Some(Ok(()))
@@ -1221,37 +1637,38 @@ impl Tete {
 
     /// Au moteur, s'il a de quoi répondre : sans réseau, ni les contacts ni les conversations ne sont toujours ouverts.
     fn confier(&mut self, demande: u64, e: Evenement) {
-        let app = self.app.as_ref();
-        let contacts = app.and_then(App::contacts);
+        let contacts = self.app.as_ref().and_then(App::contacts);
         let peut = match &e {
             Evenement::Contacts(C::Conversations(_)) | Evenement::Appels(_) => {
                 self.conversations().is_some()
             }
+            Evenement::Contacts(e) if self.soi.is_some() && !partage(e) => {
+                self.conversations().is_some()
+            }
             Evenement::Contacts(_) => contacts.is_some(),
-            Evenement::Discussions(_) => app.and_then(App::discussions).is_some(),
+            Evenement::Discussions(_) => self.discussions().is_some(),
             _ => true,
         };
         if peut {
-            self.file.push_back(e);
+            self.pousser(e);
         } else {
             self.rendu(demande, Err("reseau"));
         }
     }
 
     fn rendre_retenus(&mut self) {
-        for (demande, e) in std::mem::take(&mut self.retenus) {
-            self.confier(demande, e);
+        for (soi, demande, e) in std::mem::take(&mut self.retenus) {
+            self.chez(soi, |x| x.confier(demande, e));
         }
     }
 
     /// Appeler demande que l'autre soit un contact ajouté ici ; lui vérifie de son côté que nous le sommes.
     fn appeler(&mut self, n: u64, quoi: &str, r: &Recu) -> Option<Result<(), Mot>> {
         let demande = self.lien.prendre().numero();
-        let e = appels::geste(demande, quoi, r)?;
+        let e = appels::geste(demande, quoi, self.soi, r)?;
         let ik: Ik = octets(r.mot("ik"))?;
-        let prive = self.app.as_ref().and_then(App::contacts);
-        let prive = prive.and_then(|c| c.prive());
-        let mut l = prive.iter().flat_map(|p| &p.premiere.contacts);
+        let jeu = self.vu().and_then(|v| v.jeu());
+        let mut l = jeu.iter().flat_map(|j| &j.contacts);
         if !l.any(|c| *c.ik() == ik && !c.hors()) {
             return Some(Err("refuse"));
         }
@@ -1295,8 +1712,8 @@ impl Tete {
             return Some(Err("limite"));
         }
         let (l, p) = (self.lien.clone(), Piece::nouvelle(k, &ik, &id));
-        self.copiees.insert((ik, id));
-        self.flots.push(Box::pin(async move {
+        self.ici.copiees.insert((ik, id));
+        self.lancer(Box::pin(async move {
             let quoi = match joint {
                 Joint::Fichier(chemin) if taille > PETIT_MAX => {
                     let vu = l.original(&chemin).await.filter(|x| x.0 == taille);
@@ -1332,7 +1749,7 @@ impl Tete {
 
     fn renvoyer_gros(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
         let (ik, id) = (octets(r.mot("ik"))?, octets(r.mot("id"))?);
-        let d = self.app.as_ref().and_then(App::discussions);
+        let d = self.discussions();
         let chemin = d.and_then(|d| match &d.ligne(&ik, &id)?.corps {
             Corps::Piece(p) => match &p.transfert {
                 Transfert::Envoi {
@@ -1347,7 +1764,7 @@ impl Tete {
             return Some(Err("absent"));
         };
         let l = self.lien.clone();
-        self.flots.push(Box::pin(async move {
+        self.lancer(Box::pin(async move {
             let la = l.original(&chemin).await.is_some();
             Fini::Retrouve(n, ik, id, la)
         }));
@@ -1356,11 +1773,11 @@ impl Tete {
 
     fn copiee(&mut self, n: u64, ik: Ik, piece: Id, quoi: Option<Neuf>, minuteur: u8) {
         // Une déconnexion a pu se glisser pendant la copie.
-        if !self.copiees.contains(&(ik, piece)) {
+        if !self.ici.copiees.contains(&(ik, piece)) {
             return self.rater(n, "absent");
         }
         let Some(quoi) = quoi else {
-            self.copiees.remove(&(ik, piece));
+            self.ici.copiees.remove(&(ik, piece));
             self.balayer();
             return self.rater(n, "stockage");
         };
@@ -1379,7 +1796,7 @@ impl Tete {
     /// Octets d'une pièce entière sur ce téléphone.
     fn ouvrir_piece(&mut self, n: u64, r: &Recu) -> Option<Result<(), Mot>> {
         let (ik, id) = (octets(r.mot("ik"))?, octets(r.mot("id"))?);
-        let d = self.app.as_ref().and_then(App::discussions);
+        let d = self.discussions();
         let l = d.and_then(|d| d.ligne(&ik, &id));
         let Some((l, k)) = l.zip(self.k_contenu.as_ref()) else {
             return Some(Err("absent"));
@@ -1403,7 +1820,7 @@ impl Tete {
             p.taille,
             Piece::nouvelle(k, &ik, &p.piece),
         );
-        self.flots.push(Box::pin(async move {
+        self.lancer(Box::pin(async move {
             let o = match segment {
                 Some(s) => p.segment(&l, taille, s).await,
                 None => p.entiere(&l, taille).await,
@@ -1415,31 +1832,40 @@ impl Tete {
 
     /// Ne laisse sur le disque que les pièces qu'un message nomme, et celles qu'on copie.
     fn balayer(&mut self) {
-        let Some(k) = &self.k_contenu else { return };
-        let Some(d) = self.app.as_ref().and_then(App::discussions) else {
+        let Some(k) = self.k_contenu.clone() else {
             return;
         };
-        let gens: BTreeSet<Ik> = self
-            .noms
-            .iter()
-            .filter_map(|x| octets(x.split('/').nth(1)))
-            .collect();
-        let nommees = gens.iter().flat_map(|ik| {
-            d.fil(ik).filter_map(|l| match &l.corps {
-                Corps::Piece(p) => Some((*ik, p.piece)),
-                _ => None,
-            })
+        let (mut l, mut lues) = (BTreeSet::new(), true);
+        self.a_chacune(|x| {
+            let gens = x
+                .ici
+                .noms
+                .iter()
+                .filter_map(|x| octets(x.split('/').nth(1)));
+            let gens: BTreeSet<Ik> = gens.collect();
+            let d = x.discussions();
+            lues &= d.is_some() || gens.is_empty();
+            let nommees = d.into_iter().flat_map(|d| {
+                gens.iter().flat_map(|ik| {
+                    d.fil(ik).filter_map(|l| match &l.corps {
+                        Corps::Piece(p) => Some((*ik, p.piece)),
+                        _ => None,
+                    })
+                })
+            });
+            let la = nommees.chain(x.ici.copiees.iter().copied());
+            l.extend(la.map(|(ik, id)| Piece::nouvelle(&k, &ik, &id).dossier));
         });
-        let l: BTreeSet<String> = nommees
-            .chain(self.copiees.iter().copied())
-            .map(|(ik, id)| Piece::nouvelle(k, &ik, &id).dossier)
-            .collect();
-        let pour = Coffret::nouveau(k).etiquette;
+        // Une identité illisible pour l'instant a peut-être des pièces à elle.
+        if !lues {
+            return;
+        }
+        let pour = Coffret::nouveau(&k).etiquette;
         self.dire(json!({ "a": "pieces_garder", "pour": pour, "l": l }));
     }
 
     fn conversations(&self) -> Option<&conversations::Conversations> {
-        self.app.as_ref()?.contacts()?.conversations()
+        self.vu()?.conversations()
     }
 
     fn nos_groupes(&self) -> BTreeSet<Ik> {
@@ -1488,9 +1914,9 @@ impl Tete {
     fn avancer(&mut self) {
         loop {
             let mut finis = Vec::new();
-            self.flots.retain_mut(|f| match avancer(f) {
+            self.flots.retain_mut(|(soi, f)| match avancer(f) {
                 Some(x) => {
-                    finis.push(x);
+                    finis.push((*soi, x));
                     false
                 }
                 None => true,
@@ -1498,8 +1924,8 @@ impl Tete {
             if finis.is_empty() {
                 return;
             }
-            for f in finis {
-                self.finir(f);
+            for (soi, f) in finis {
+                self.chez(soi, |x| x.finir(f));
             }
         }
     }
@@ -1515,6 +1941,7 @@ impl Tete {
                 | Fini::Ouverte(..)
                 | Fini::Passkey(None, _)
                 | Fini::Prouve(..)
+                | Fini::Signee(..)
         ) {
             self.occupe = false;
         }
@@ -1595,7 +2022,7 @@ impl Tete {
             Fini::Retrouve(n, ik, id, true) => {
                 let demande = self.lien.prendre().numero();
                 self.demandes.insert(demande, Demande::Ecran(n));
-                self.file.push_back(Evenement::Discussions(D::Renvoyer {
+                self.pousser(Evenement::Discussions(D::Renvoyer {
                     demande,
                     ik,
                     id: Some(id),
@@ -1604,6 +2031,10 @@ impl Tete {
             Fini::Copiee(n, ik, id, quoi, minuteur) => self.copiee(n, ik, id, quoi, minuteur),
             Fini::Prouve(n, _, Ok(_)) if self.app.is_none() || self.verrouille => {
                 self.rater(n, "absent");
+            }
+            Fini::Signee(demande, preuve) => {
+                let e = D::Signe { demande, preuve };
+                self.pousser(Evenement::Discussions(e));
             }
             Fini::Prouve(n, _, Err(e)) => self.rater(n, e),
             Fini::Prouve(n, lien, Ok(preuve)) => {
@@ -1633,7 +2064,7 @@ impl Tete {
 
     fn chercher_preuve(&mut self) {
         let l = self.lien.clone();
-        self.flots.push(Box::pin(async move {
+        self.lancer(Box::pin(async move {
             porte::prevoir(l).await;
             Fini::Rien
         }));
@@ -1713,7 +2144,7 @@ impl Tete {
             ),
         ];
         self.occupe = true;
-        self.flots.push(Box::pin(async move {
+        self.lancer(Box::pin(async move {
             let secret = |k: &Cle| Some(Zeroizing::new(k.to_vec()));
             let ok = l.trousseau("veille", secret(&k_veille)).await
                 && l.trousseau("contenu", secret(&k_contenu)).await
@@ -1738,6 +2169,7 @@ impl Tete {
     fn installee(&mut self, n: u64, par_cle: bool, x: Installe) {
         let t = self.t();
         if let Some(vides) = x.autre {
+            self.oublier_puces();
             self.lacher();
             self.gardes
                 .retain(|(nom, _)| !vides.iter().any(|v| de_l_etiquette(nom, v)));
@@ -1765,10 +2197,10 @@ impl Tete {
                 let demande = self.muette();
                 let quoi = profil::Changement::CleVerifiee(mois);
                 let e = profil::Evenement::Changer { demande, quoi };
-                self.file.push_back(Evenement::Profil(e));
+                self.pousser(Evenement::Profil(e));
             }
             let l = self.lien.clone();
-            self.flots.push(Box::pin(async move {
+            self.lancer(Box::pin(async move {
                 Fini::Passkey(None, porte::ajouter_passkey(l, h, k).await)
             }));
         }
@@ -1783,7 +2215,7 @@ impl Tete {
             // Oubliée après 24 h sans réseau : de retour au trousseau.
             let (l, o) = (self.lien.clone(), Zeroizing::new(contenu.to_vec()));
             self.k_contenu = Some(contenu);
-            self.flots.push(Box::pin(async move {
+            self.lancer(Box::pin(async move {
                 l.trousseau("contenu", Some(o)).await;
                 Fini::Rien
             }));
@@ -1793,7 +2225,7 @@ impl Tete {
             self.monter();
         }
         self.verrouille = false;
-        self.file.push_back(Evenement::Deverrouillee);
+        self.pousser(Evenement::Deverrouillee);
         self.maintenant();
         self.tout_montrer();
         Ok(())
@@ -1801,8 +2233,8 @@ impl Tete {
 
     fn verrouiller(&mut self) {
         self.verrouille = true;
-        self.cachees.montrees = false;
-        self.regardes.clear();
+        self.recacher();
+        self.chez(self.vue, |x| x.ici.regardes.clear());
     }
 
     // ------------------------------------------------------------ session
@@ -1815,7 +2247,7 @@ impl Tete {
             return;
         }
         let l = self.lien.clone();
-        self.flots.push(Box::pin(
+        self.lancer(Box::pin(
             async move { Fini::Etat(l.http(compte::etat()).await) },
         ));
     }
@@ -1870,7 +2302,7 @@ impl Tete {
                 self.lacher();
                 self.verrouille = true;
                 (self.k_contenu, self.k_compte) = (None, None);
-                self.flots.push(Box::pin(async move {
+                self.lancer(Box::pin(async move {
                     l.trousseau("contenu", None).await;
                     l.prendre().sortie.dire(json!({ "a": "relancer" }));
                     Fini::Rien
@@ -1910,6 +2342,7 @@ impl Tete {
         };
         let (veille, compte) = (veille.clone(), b64u(&c.h));
         let heure = self.heure().or(self.date_ms).unwrap_or(0);
+        self.oublier_puces();
         self.lacher();
         let cles = (veille, self.k_contenu.take());
         let hote = self.reglage.hote.clone();
@@ -1928,7 +2361,7 @@ impl Tete {
                     self.gardes.retain(|(nom, _)| !de_l_etiquette(nom, &c));
                 }
                 let l = self.lien.clone();
-                self.flots.push(Box::pin(async move {
+                self.lancer(Box::pin(async move {
                     l.trousseau("contenu", None).await;
                     Fini::Partie(n)
                 }));
@@ -1951,7 +2384,7 @@ impl Tete {
         self.k_contenu = None;
         self.k_veille.take_if(|_| !garde);
         let l = self.lien.clone();
-        self.flots.push(Box::pin(async move {
+        self.lancer(Box::pin(async move {
             l.trousseau("contenu", None).await;
             if !garde {
                 l.trousseau("veille", None).await;
@@ -1973,11 +2406,12 @@ impl Tete {
         vider.extend(self.etiquette().filter(|_| effacer));
         let contenu = self.k_contenu.as_ref().map(|k| Coffret::nouveau(k));
         ecrits.extend(contenu.map(|c| (c.range("jetons"), None)));
+        self.oublier_puces();
         self.lacher();
         self.oublier_compte();
         self.k_veille.take_if(|_| !garde);
         let l = self.lien.clone();
-        self.flots.push(Box::pin(async move {
+        self.lancer(Box::pin(async move {
             l.ranger(&vider, ecrits).await;
             l.prendre().sortie.dire(json!({ "a": "relire" }));
             l.trousseau("contenu", None).await;
@@ -2018,28 +2452,24 @@ impl Tete {
             | Demande::Ajouter(n, ..)
             | Demande::Creer(n, _)
             | Demande::Joindre(n, ..)
+            | Demande::Nouvelle(n)
+            | Demande::EnLigne(n)
             | Demande::Lier(n, ..) = d
             {
                 self.rater(n, "absent");
             }
         }
         for p in std::mem::take(&mut self.attendus).into_values() {
-            if let Pour::Code(n, _) | Pour::Dit(n) = p {
+            if let (_, Pour::Code(n, _) | Pour::Dit(n)) = p {
                 self.rater(n, "absent");
             }
         }
         self.versions.clear();
-        self.noms.clear();
-        self.copiees.clear();
         self.coffres = Default::default();
-        self.recues.clear();
-        self.local = None;
-        self.cachees = Cachees::default();
-        self.a_bloquer.clear();
+        self.reglages = None;
+        (self.ici, self.vue) = (Tenue::default(), None);
+        self.autres.clear();
         self.appels = Appels::default();
-        self.a_montrer.clear();
-        self.en_route.clear();
-        self.regardes.clear();
         (self.reveil_app, self.a_ouvrir, self.a_relever) = (None, None, None);
     }
 
@@ -2050,26 +2480,36 @@ impl Tete {
         let Some(k) = &self.k_contenu else { return };
         let c = Coffret::nouveau(k);
         let l = l.into_iter().map(|(nom, o)| {
-            let o = o.map(|o| c.sceller(&nom, &o)).transpose();
-            Ok((c.range(&nom), o?))
+            let nom = self.nom(&nom);
+            let o = o.map(|o| c.sceller(&nom, &o)).transpose()?;
+            Ok((nom, o))
         });
         let l: Result<Vec<_>, shhdrop_core::Error> = l.collect();
         match l {
             Ok(l) => {
+                if self.soi.is_some() {
+                    for (nom, o) in &l {
+                        match o {
+                            Some(o) => self.ici.reserve.insert(nom.clone(), o.clone()),
+                            None => self.ici.reserve.remove(nom),
+                        };
+                    }
+                }
+                let l = l.into_iter().map(|(nom, o)| (c.range(&nom), o)).collect();
                 let n = self.lien.prendre().ranger(&[], l);
-                self.attendus.insert(n, pour);
+                self.attendre(n, pour);
             }
             Err(_) => self.repondre_moteur(pour, Rep::Range(false)),
         }
     }
 
     fn garder_cachees(&mut self, pour: Pour) {
-        let o = Zeroizing::new(self.cachees.en_octets());
+        let o = Zeroizing::new(self.ici.cachees.en_octets());
         self.garder(vec![("cachees".to_owned(), Some(o))], pour);
     }
 
     fn garder_blocages(&mut self, pour: Pour) {
-        let l = self.a_bloquer.iter().map(|(ik, x)| (b64u(ik), x));
+        let l = self.ici.a_bloquer.iter().map(|(ik, x)| (b64u(ik), x));
         let l: Vec<_> = l.collect();
         let o = (!l.is_empty()).then(|| Zeroizing::new(json!(l).to_string().into_bytes()));
         self.garder(vec![("a_bloquer".to_owned(), o)], pour);
@@ -2084,7 +2524,7 @@ impl Tete {
                 .lien
                 .prendre()
                 .ranger(&[], vec![(c.range(nom), Some(o))]);
-            self.attendus.insert(n, Pour::Rien);
+            self.attendre(n, Pour::Rien);
         }
     }
 
@@ -2109,31 +2549,29 @@ impl Tete {
         let c = Coffret::nouveau(k);
         let mut simples = BTreeMap::new();
         let (mut enregistrements, mut fils) = (Vec::new(), Vec::new());
+        let (mut ajoutees, mut reserves, mut departs) = (Vec::new(), Vec::new(), Vec::new());
         for (range, o) in std::mem::take(&mut self.gardes) {
-            let Some((nom, o)) = c.ouvrir(&range, &o) else {
+            let Some((nom, clair)) = c.ouvrir(&range, &o) else {
                 if !de_l_etiquette(&range, &c.etiquette) {
                     self.gardes.push((range, o));
                 }
                 continue;
             };
-            let l: Vec<&str> = nom.split('/').collect();
-            match l[..] {
-                ["b", _] => {
-                    let Some(x) = depart::boite(&nom, &o) else {
-                        continue;
-                    };
-                    self.versions.insert(x.boite, x.version);
-                    enregistrements.push(x);
+            if let (Some(id), reste) = depart::a_qui(&nom) {
+                if reste == "depart" {
+                    departs.push((id, clair));
+                } else {
+                    ajoutees.push((id, reste.to_owned(), clair));
                 }
-                ["f", ik, cle] => {
-                    let Some(ik) = octets(Some(ik)) else { continue };
-                    let cle = cle.parse().ok();
-                    fils.push(discussions::Enregistrement { ik, cle, octets: o });
-                    self.noms.insert(nom);
-                }
-                _ => {
-                    simples.insert(nom, o);
-                }
+                reserves.push((id, nom, o));
+            } else if let Some(x) = depart::boite(&nom, &clair) {
+                self.versions.insert(x.boite, x.version);
+                enregistrements.push(x);
+            } else if nom.starts_with("f/") {
+                fils.extend(ligne(&nom, clair));
+                self.ici.noms.insert(nom);
+            } else {
+                simples.insert(nom, clair);
             }
         }
         if self.k_compte.is_none() {
@@ -2154,15 +2592,12 @@ impl Tete {
             }
         }
         let [profil, prive] = copies;
-        self.local = simples.remove("local");
-        let l = simples.remove("a_bloquer");
-        let l = l.and_then(|o| serde_json::from_slice::<Vec<(String, String)>>(&o).ok());
-        let l = l.into_iter().flatten();
-        self.a_bloquer = l
-            .filter_map(|(ik, x)| Some((octets(Some(&ik))?, x)))
-            .collect();
-        let cachees = simples.remove("cachees");
-        self.cachees = cachees.and_then(|o| Cachees::lire(&o)).unwrap_or_default();
+        self.reglages = simples.remove("reglages");
+        for x in ["local", "a_bloquer", "cachees"] {
+            if let Some(o) = simples.remove(x) {
+                self.ici.relire(x, o);
+            }
+        }
         self.app = Some(App::nouvelle(Ouverture {
             profil: Coffre::ouvrir(profil.0, profil.1),
             prive: Coffre::ouvrir(prive.0, prive.1),
@@ -2172,13 +2607,23 @@ impl Tete {
             discussions: fils,
             hote: self.reglage.hote.clone(),
             jetons: simples.remove("jetons"),
-            departs: Vec::new(),
+            departs,
             ecarts: simples.remove("ecarts").map_or(Vec::new(), |o| o.to_vec()),
             telephone: self.telephone.clone(),
             ancre: self.ancre.clone(),
             hors_ligne: simples.remove("hors_ligne"),
             demarrage: self.demarrage.clone(),
         }));
+        for (id, nom, o) in reserves {
+            self.chez(Some(id), |x| x.ici.reserve.insert(nom, o));
+        }
+        for (id, nom, o) in ajoutees {
+            if let Some(x) = depart::boite(&nom, &o) {
+                self.versions.insert(x.boite, x.version);
+            } else {
+                self.chez(Some(id), |x| x.ici.relire(&nom, o));
+            }
+        }
         self.essais = 0;
         self.a_ouvrir = Some(self.t());
         self.tout_montrer();
@@ -2187,17 +2632,26 @@ impl Tete {
     // ------------------------------------------------------------ moteur
 
     fn conversation(&mut self, e: V) {
-        self.file
-            .push_back(Evenement::Contacts(C::Conversations(e)));
+        self.pousser(Evenement::Contacts(C::Conversations(e)));
     }
 
     /// Événement de la connexion `c`, rendu à qui l'a ouverte.
     fn connexion(&mut self, c: u64, e: impl FnOnce(u64) -> V) {
-        match (c.checked_sub(CONNEXIONS), &mut self.depart) {
-            (None, _) => self.conversation(e(c)),
-            (Some(c), Some(d)) => d.conversation(&self.lien, e(c)),
-            (Some(_), None) => {}
+        let (rang, connexion) = depart::connexion(c);
+        if c & CONNEXIONS != 0 {
+            if let Some(d) = &mut self.depart {
+                d.conversation(&self.lien, rang, e(connexion));
+            }
+        } else if rang == 0 {
+            self.conversation(e(connexion));
+        } else if let Some((soi, _)) = self.autres.iter().find(|x| x.1.rang == rang) {
+            self.chez(*soi, |x| x.conversation(e(connexion)));
         }
+    }
+
+    /// Numéro, pour l'hôte, d'une connexion de cette identité.
+    fn ligne(&self, connexion: u64) -> u64 {
+        depart::ligne(self.ici.rang, connexion)
     }
 
     fn muette(&mut self) -> u64 {
@@ -2211,17 +2665,22 @@ impl Tete {
         let t = self.t();
         let du = |x: &mut Option<u64>| x.take_if(|a| *a <= t).is_some();
         if du(&mut self.reveil_app) {
-            self.file.push_back(Evenement::Heure);
+            self.pousser(Evenement::Heure);
         } else if du(&mut self.a_ouvrir) {
             let demande = self.lien.prendre().numero();
             self.demandes.insert(demande, Demande::Ouvrir);
-            self.file.push_back(Evenement::Ouvrir { demande });
+            self.pousser(Evenement::Ouvrir { demande });
+            self.lire_identites();
         } else if du(&mut self.a_relever) {
             self.a_relever = self.partie.is_none().then_some(t + RELEVE);
-            let demande = self.lien.prendre().numero();
-            self.demandes.insert(demande, Demande::Relever);
-            self.file
-                .push_back(Evenement::Contacts(C::Relever { demande }));
+            self.ouvrir_identites();
+            self.a_chacune(|x| {
+                if x.conversations().is_some() {
+                    let demande = x.lien.prendre().numero();
+                    x.demandes.insert(demande, Demande::Relever);
+                    x.pousser(Evenement::Contacts(C::Relever { demande }));
+                }
+            });
         } else if du(&mut self.a_verifier) {
             self.verifier();
         } else if let Some(d) = self.depart.as_mut()
@@ -2243,14 +2702,21 @@ impl Tete {
             date_ms: self.date_ms,
             alea: u16::from_ne_bytes(alea),
         };
-        let conv = matches!(e, Evenement::Contacts(C::Conversations(_)));
+        let conv = match &e {
+            Evenement::Contacts(C::Conversations(_)) => Some(None),
+            Evenement::Contacts(C::De { id, evenement }) => {
+                matches!(**evenement, C::Conversations(_)).then_some(Some(*id))
+            }
+            _ => None,
+        };
         let Some(app) = &mut self.app else { return };
         for a in app.traiter(&m, e) {
             self.faire(a);
         }
-        if conv {
-            let l = self.en_route.iter().copied();
-            self.a_montrer.extend(l);
+        if let Some(soi) = conv {
+            self.chez(soi, |x| {
+                x.ici.a_montrer.extend(x.ici.en_route.iter().copied())
+            });
         }
     }
 
@@ -2267,8 +2733,12 @@ impl Tete {
                 self.rendu(demande, resultat.map_err(|_| "refuse"));
             }
             Action::Profil(a) => self.coffre(Sorte::Profil, a),
+            Action::Contacts(contacts::Action::De { id, action }) => {
+                self.chez(Some(id), |x| x.contact(*action));
+            }
             Action::Contacts(a) => self.contact(a),
             Action::Discussions(a) => self.fil(a),
+            Action::DiscussionsDe { id, action } => self.chez(Some(id), |x| x.fil(action)),
             Action::Ecarts { octets } => {
                 let l = vec![("ecarts".to_owned(), Some(Zeroizing::new(octets)))];
                 self.garder(l, Pour::Rien);
@@ -2289,7 +2759,6 @@ impl Tete {
                 self.appels.faire(&mut p.sortie, a, heure);
             }
             Action::Couper(c) => appels::couper(&mut self.lien.prendre().sortie, c),
-            Action::DiscussionsDe { .. } => {}
         }
     }
 
@@ -2297,13 +2766,9 @@ impl Tete {
         let t = self.t();
         match r {
             Ok(()) => {
-                for (ik, nom) in self.a_bloquer.clone() {
-                    let demande = self.lien.prendre().numero();
-                    self.demandes.insert(demande, Demande::Bloquer(ik));
-                    let e = C::Conversations(V::Bloquer { demande, ik, nom });
-                    self.file.push_back(Evenement::Contacts(e));
-                }
+                self.bloquer_gardes();
                 self.rendre_retenus();
+                self.ouvrir_identites();
                 self.ouverte = true;
                 self.balayer();
                 self.essais = 0;
@@ -2341,20 +2806,24 @@ impl Tete {
             Some(Demande::Ecran(n) | Demande::Ajouter(n, ..) | Demande::Lier(n, ..)) => {
                 self.rendre(n, r, |()| json!({}));
             }
+            Some(Demande::EnLigne(n)) => {
+                self.rendre(n, r, |()| json!({}));
+                self.relever();
+            }
             Some(Demande::Creer(n, avant)) => {
                 let ne = self.nos_lieux().into_iter().find(|g| !avant.contains(g));
                 let r = r.and_then(|()| ne.ok_or("interne"));
                 self.rendre(n, r, |ik| json!({ "ik": b64u(&ik) }));
             }
             Some(Demande::Joindre(n, ik, id)) => {
-                self.copiees.remove(&(ik, id));
+                self.ici.copiees.remove(&(ik, id));
                 if r.is_err() {
                     self.balayer();
                 }
                 self.rendre(n, r, |()| json!({}));
             }
             Some(Demande::Bloquer(ik)) if matches!(r, Ok(()) | Err("absent")) => {
-                self.a_bloquer.remove(&ik);
+                self.ici.a_bloquer.remove(&ik);
                 self.garder_blocages(Pour::Rien);
             }
             _ => {}
@@ -2376,7 +2845,7 @@ impl Tete {
                     jeton: None,
                 };
                 let n = self.lien.prendre().http(&q);
-                self.attendus.insert(n, Pour::Lire(s, requete));
+                self.attendre(n, Pour::Lire(s, requete));
             }
             K::Sceller {
                 requete,
@@ -2397,7 +2866,7 @@ impl Tete {
                 };
                 let n = self.lien.prendre().http(&q);
                 let pour = Pour::Ecrire(s, requete, version, blob);
-                self.attendus.insert(n, pour);
+                self.attendre(n, pour);
             }
             K::Retenir { rangement, version } => {
                 let (v, blob) = &self.coffres[rang(s)];
@@ -2413,14 +2882,14 @@ impl Tete {
     }
 
     fn coffre_ecrit(&mut self, s: Sorte, requete: u64, resultat: Ecrit) {
-        self.file.push_back(match s {
+        self.pousser(match s {
             Sorte::Profil => Evenement::Profil(profil::Evenement::Ecrit { requete, resultat }),
             Sorte::Prive => Evenement::Contacts(C::CoffreEcrit { requete, resultat }),
         });
     }
 
     fn coffre_retenu(&mut self, s: Sorte, rangement: u64, ok: bool) {
-        self.file.push_back(match s {
+        self.pousser(match s {
             Sorte::Profil => Evenement::Profil(profil::Evenement::Retenu { rangement, ok }),
             Sorte::Prive => Evenement::Contacts(C::CoffreRetenu { rangement, ok }),
         });
@@ -2430,8 +2899,11 @@ impl Tete {
         use contacts::Action as Q;
         match a {
             Q::Requete { requete, quoi } => {
-                let n = self.lien.prendre().http(&quoi);
-                self.attendus.insert(n, Pour::Requete(requete));
+                let n = match self.a_part() {
+                    None => self.lien.prendre().http(&quoi),
+                    Some(x) => self.lien.prendre().http_a_part(&x, &quoi),
+                };
+                self.attendre(n, Pour::Requete(requete));
             }
             Q::Coffre(a) => self.coffre(Sorte::Prive, a),
             Q::Appareil { ecriture, octets } => {
@@ -2467,16 +2939,18 @@ impl Tete {
             }
             Q::Relevees { demande, resultat } => {
                 let d = self.demandes.remove(&demande);
-                let r = resultat.map(|l| self.recues = l);
+                let r = resultat.map(|l| self.ici.recues = l);
                 if let Some(Demande::Ecran(n)) = d {
                     self.rendre(n, r.map_err(|e| mot_contact(&e)), |()| json!({}));
                 }
             }
             Q::Conversations(a) => self.boite(a),
-            // Le pont ne gère ni les identités ajoutées ni les photos d'un signalement. Le reste ne sort jamais de la machine.
-            Q::Identite { .. }
-            | Q::De { .. }
-            | Q::Depart { .. }
+            Q::Identite { demande, resultat } => self.identite_ouverte(demande, resultat),
+            Q::Depart { ecriture, octets } => {
+                self.oublier_identite(octets, Pour::Depart(ecriture));
+            }
+            // Le pont ne gère pas les photos d'un signalement. Le reste ne sort jamais de la machine.
+            Q::De { .. }
             | Q::Suggestions { .. }
             | Q::Vignette { .. }
             | Q::Photos { .. }
@@ -2500,7 +2974,7 @@ impl Tete {
                 let demande = self.lien.prendre().numero();
                 self.demandes.insert(demande, Demande::Ecran(n));
                 let malgre_ik = false;
-                self.file.push_back(Evenement::Contacts(C::Demander {
+                self.pousser(Evenement::Contacts(C::Demander {
                     demande,
                     a,
                     message,
@@ -2515,9 +2989,14 @@ impl Tete {
     fn boite(&mut self, a: conversations::Action) {
         use conversations::Action as Q;
         match a {
-            Q::Connecter { connexion } => self.dire(json!({ "a": "ws_ouvrir", "c": connexion })),
-            Q::Fermer { connexion } => self.dire(json!({ "a": "ws_fermer", "c": connexion })),
+            Q::Connecter { connexion } => self.dire(
+                json!({ "a": "ws_ouvrir", "c": self.ligne(connexion), "a_part": self.a_part() }),
+            ),
+            Q::Fermer { connexion } => {
+                self.dire(json!({ "a": "ws_fermer", "c": self.ligne(connexion) }))
+            }
             Q::Envoyer { connexion, octets } => {
+                let connexion = self.ligne(connexion);
                 let mut p = self.lien.prendre();
                 let rang = p.sortie.poser(Zeroizing::new(octets));
                 p.sortie
@@ -2564,19 +3043,19 @@ impl Tete {
                     let (demande, lien) = (self.muette(), l.clone());
                     let nom = NomLien { lien, nom, fin };
                     let e = C::NommerLien { demande, nom };
-                    self.file.push_back(Evenement::Contacts(e));
+                    self.pousser(Evenement::Contacts(e));
                 }
                 let r = resultat.map_err(mot_conversation);
                 self.rendre(n, r, |l| json!({ "lien": b64u(&*l) }));
             }
             Q::Groupe { ik } => {
-                self.groupes.remove(&ik);
-                self.a_montrer.insert(ik);
-                let app = self.app.as_ref();
+                self.ici.groupes.remove(&ik);
+                self.ici.a_montrer.insert(ik);
+                let app = self.vu();
                 for (ik, id) in app.map_or(Vec::new(), |a| vues::repondues(a, &ik)) {
                     let (demande, pour_deux) = (self.muette(), false);
                     let acte = Acte::Supprimer { pour_deux };
-                    self.file.push_back(Evenement::Discussions(D::Agir {
+                    self.pousser(Evenement::Discussions(D::Agir {
                         demande,
                         ik,
                         id,
@@ -2591,16 +3070,18 @@ impl Tete {
     /// Relit les fiches qui ont changé, oublie celles des groupes quittés.
     fn relire_groupes(&mut self) {
         let l = self.nos_groupes();
-        self.groupes.retain(|ik, _| l.contains(ik));
-        let c = self.app.as_ref().and_then(App::contacts);
-        let Some(c) = c.and_then(|c| c.conversations()) else {
+        self.ici.groupes.retain(|ik, _| l.contains(ik));
+        let (Some(app), soi) = (&self.app, self.soi) else {
+            return;
+        };
+        let Some(c) = (vues::Vu { app, soi }).conversations() else {
             return;
         };
         for ik in l {
-            if !self.groupes.contains_key(&ik)
+            if !self.ici.groupes.contains_key(&ik)
                 && let Some(f) = c.fiche(&ik)
             {
-                self.groupes.insert(ik, (f, c.liens_groupe(&ik)));
+                self.ici.groupes.insert(ik, (f, c.liens_groupe(&ik)));
             }
         }
     }
@@ -2617,7 +3098,7 @@ impl Tete {
                 ik,
                 lignes,
             } => {
-                self.a_montrer.insert(ik);
+                self.ici.a_montrer.insert(ik);
                 let prefixe = format!("f/{}", b64u(&ik));
                 let nom = |cle: Option<u64>| match cle {
                     Some(c) => format!("{prefixe}/{c}"),
@@ -2628,22 +3109,22 @@ impl Tete {
                 let l: Vec<_> = l.collect();
                 for (x, o) in &l {
                     if o.is_some() {
-                        self.noms.insert(x.clone());
+                        self.ici.noms.insert(x.clone());
                     } else {
-                        self.noms.remove(x);
+                        self.ici.noms.remove(x);
                     }
                 }
                 let efface = l.iter().any(|x| x.1.is_none());
                 self.garder(l, Pour::Fil(ecriture, efface));
             }
             Q::Effacer { ecriture, ik } => {
-                self.a_montrer.insert(ik);
+                self.ici.a_montrer.insert(ik);
                 let prefixe = format!("f/{}/", b64u(&ik));
-                let l = self.noms.range(prefixe.clone()..);
+                let l = self.ici.noms.range(prefixe.clone()..);
                 let l = l.take_while(|x| x.starts_with(&prefixe)).cloned();
                 let l: Vec<String> = l.collect();
                 for x in &l {
-                    self.noms.remove(x);
+                    self.ici.noms.remove(x);
                 }
                 let l = l.into_iter().map(|x| (x, None)).collect();
                 self.garder(l, Pour::Fil(ecriture, true));
@@ -2661,8 +3142,14 @@ impl Tete {
             Q::Signer {
                 demande, enonce, ..
             } => {
-                let n = self.lien.prendre().signer(enonce);
-                self.attendus.insert(n, Pour::Signature(demande));
+                let Some(cle) = self.a_part() else {
+                    let n = self.lien.prendre().signer(enonce);
+                    return self.attendre(n, Pour::Signature(demande));
+                };
+                let l = self.lien.clone();
+                self.lancer(Box::pin(async move {
+                    Fini::Signee(demande, l.signer_a_part(cle, enonce).await)
+                }));
             }
             Q::Fichier {
                 demande,
@@ -2671,8 +3158,9 @@ impl Tete {
                 quoi,
             } => {
                 let Some(k) = &self.k_contenu else { return };
-                let p = Piece::nouvelle(k, &ik, &piece);
-                let mut lien = self.lien.prendre();
+                let (p, a_part) = (Piece::nouvelle(k, &ik, &piece), self.a_part());
+                let l = self.lien.clone();
+                let mut lien = l.prendre();
                 let (n, pour) = match quoi {
                     Quoi::Lire { de, .. } => (
                         lien.lire_piece(&p.dossier, de),
@@ -2694,7 +3182,7 @@ impl Tete {
                         let Some(o) = p.sceller(de, &octets) else {
                             let reponse = RepFichier::Ecrit(false);
                             let e = D::Fichier { demande, reponse };
-                            return self.file.push_back(Evenement::Discussions(e));
+                            return self.pousser(Evenement::Discussions(e));
                         };
                         (
                             lien.ecrire_piece(&p.dossier, de, o),
@@ -2706,7 +3194,7 @@ impl Tete {
                         jeton,
                         octets,
                     } => (
-                        lien.segment(&chemin, &jeton, 0, Some(octets)),
+                        lien.segment(a_part.as_deref(), &chemin, &jeton, 0, Some(octets)),
                         Pour::SegmentHttp(demande),
                     ),
                     Quoi::Recevoir {
@@ -2714,11 +3202,12 @@ impl Tete {
                         jeton,
                         taille,
                     } => (
-                        lien.segment(&chemin, &jeton, taille, None),
+                        lien.segment(a_part.as_deref(), &chemin, &jeton, taille, None),
                         Pour::SegmentHttp(demande),
                     ),
                 };
-                self.attendus.insert(n, pour);
+                drop(lien);
+                self.attendre(n, pour);
             }
             Q::Jeter { piece, .. } => {
                 self.dire(json!({ "a": "jeter", "piece": b64u(&piece) }));
@@ -2734,9 +3223,9 @@ impl Tete {
         }
         let rendu = self.lien.prendre().repondre(n, r);
         if let Err(r) = rendu
-            && let Some(pour) = self.attendus.remove(&n)
+            && let Some((soi, pour)) = self.attendus.remove(&n)
         {
-            self.repondre_moteur(pour, r);
+            self.chez(soi, |x| x.repondre_moteur(pour, r));
         }
     }
 
@@ -2763,7 +3252,7 @@ impl Tete {
             Pour::Dit(n) if ok => return self.reussir(n, json!({})),
             Pour::Dit(n) => return self.rater(n, "stockage"),
             Pour::Code(n, code) => {
-                if ok && self.cachees.essayer(&code) {
+                if ok && self.ici.cachees.essayer(&code) {
                     self.garder_cachees(Pour::Rien);
                 }
                 // Bon ou faux, la réponse est la même.
@@ -2807,6 +3296,7 @@ impl Tete {
             }
             Pour::Retenir(s, rangement) => return self.coffre_retenu(s, rangement, ok),
             Pour::Appareil(ecriture) => Evenement::Contacts(C::AppareilRange { ecriture, ok }),
+            Pour::Depart(ecriture) => Evenement::Contacts(C::DepartRange { ecriture, ok }),
             Pour::Jetons(ecriture) => Evenement::Contacts(C::JetonsRanges { ecriture, ok }),
             Pour::Boite(ecriture, boite, version) => {
                 match version.filter(|_| ok) {
@@ -2847,7 +3337,7 @@ impl Tete {
                 Evenement::Discussions(D::Signe { demande, preuve })
             }
         };
-        self.file.push_back(e);
+        self.pousser(e);
     }
 
     fn coffre_lu(&mut self, s: Sorte, r: Option<Recue>) -> Lu {
@@ -2878,16 +3368,17 @@ impl Tete {
     // ------------------------------------------------------------ vues
 
     fn pseudo(&self, ik: &Ik) -> Option<String> {
-        let p = self.app.as_ref()?.contacts()?.prive()?;
-        let c = p.premiere.contacts.iter().find(|c| c.ik() == ik)?;
+        let c = self.vu()?.jeu()?.contacts.iter().find(|c| c.ik() == ik)?;
         Some(c.pseudo().to_owned())
     }
 
     fn tout_montrer(&mut self) {
-        let d = self.app.as_ref().and_then(App::discussions);
-        let l = d.map_or(Vec::new(), |d| d.liste());
-        self.a_montrer.extend(l.iter().map(|r| r.ik));
-        self.a_montrer.insert(NOTES);
+        self.chez(self.vue, |x| {
+            let l = x.discussions().map_or(Vec::new(), |d| d.liste());
+            let l: Vec<Ik> = l.iter().map(|r| r.ik).collect();
+            x.ici.a_montrer.extend(l);
+            x.ici.a_montrer.insert(NOTES);
+        });
     }
 
     fn porte(&self) -> &'static str {
@@ -2902,34 +3393,46 @@ impl Tete {
 
     /// Rend les vues qui ont changé ; verrouillée, l'app n'en a aucune.
     fn montrer(&mut self) {
+        // Un appel sonne : l'écran passe à l'identité appelée.
+        if let Some(soi) = self.appel_ailleurs(self.vue) {
+            self.choisir(soi);
+        }
+        self.chez(self.vue, Self::montrer_identite);
+    }
+
+    fn montrer_identite(&mut self) {
         self.relire_groupes();
         let t = self.t();
         let porte = self.porte();
         self.porte = porte;
         let ouverte = self.app.as_ref().filter(|_| porte == "ouverte");
+        let ouverte = ouverte.map(|app| vues::Vu { app, soi: self.soi });
         let heure = self.app.as_ref().and_then(|a| a.heure(t));
         let mut v = json!({ "a": "vue", "porte": porte,
             "connu": self.compte.as_ref().map(|c| &c.pseudo),
             "banni": self.banni.as_ref().map(vues::banni) });
         if let Some(app) = ouverte {
+            v["identites"] = vues::identites(app.app, app.soi);
+            let reglages = self.reglages.as_ref();
+            v["reglages"] = json!(reglages.and_then(|o| str::from_utf8(o).ok()));
             v["compte"] = vues::compte(
                 app,
-                &self.groupes,
-                self.membres_voulus.as_ref(),
+                &self.ici.groupes,
+                self.ici.membres_voulus.as_ref(),
                 heure.unwrap_or(0),
             );
             v["compte"]["seul"] = json!(self.absent);
             v["compte"]["session_finie"] = json!(self.session_finie);
-            vues::bloquer(&mut v["compte"], &self.a_bloquer, heure.unwrap_or(0));
-            v["demandes"] = (self.recues.iter())
-                .map(|d| vues::demande(d, &self.groupes))
+            vues::bloquer(&mut v["compte"], &self.ici.a_bloquer, heure.unwrap_or(0));
+            v["demandes"] = (self.ici.recues.iter())
+                .map(|d| vues::demande(d, &self.ici.groupes))
                 .collect();
-            // Seul l'écran le lit : ses réglages et ses brouillons.
-            let local = self.local.as_ref();
+            // Seul l'écran le lit.
+            let local = self.ici.local.as_ref();
             v["local"] = json!(local.and_then(|o| str::from_utf8(o).ok()));
-            let c = &self.cachees;
+            let c = &self.ici.cachees;
             let qui: Vec<_> = c.qui.iter().map(|ik| b64u(ik)).collect();
-            v["appels"] = json!(self.appels.vues(app, t));
+            v["appels"] = json!(self.appels.vues(app.app, app.soi, t));
             v["cachees"] = json!({ "qui": qui, "code": c.chiffres(), "montrees": c.montrees });
         }
         let empreinte = sha256(v.to_string().as_bytes());
@@ -2938,7 +3441,7 @@ impl Tete {
             self.dire(v);
         }
         if porte == "ouverte"
-            && let Some(m) = self.appels.manques()
+            && let Some(m) = self.appels.manques(self.soi)
         {
             self.dire(m);
         }
@@ -2950,19 +3453,21 @@ impl Tete {
                 self.dire(json!({ "a": "heure", "ecart": ecart }));
             }
         }
-        let Some(app) = self.app.as_ref().filter(|_| porte == "ouverte") else {
+        let Some(app) = &self.app else { return };
+        let app = vues::Vu { app, soi: self.soi };
+        if porte != "ouverte" {
             return;
-        };
+        }
         let mut dits = Vec::new();
-        for ik in std::mem::take(&mut self.a_montrer) {
-            let Some(f) = self.regardes.get_mut(&ik) else {
+        for ik in std::mem::take(&mut self.ici.a_montrer) {
+            let Some(f) = self.ici.regardes.get_mut(&ik) else {
                 continue;
             };
-            let (v, en_route) = f.suite(app, &self.groupes, &ik, heure.unwrap_or(0));
+            let (v, en_route) = f.suite(app, &self.ici.groupes, &ik, heure.unwrap_or(0));
             if en_route {
-                self.en_route.insert(ik);
+                self.ici.en_route.insert(ik);
             } else {
-                self.en_route.remove(&ik);
+                self.ici.en_route.remove(&ik);
             }
             dits.extend(v);
         }

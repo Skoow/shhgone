@@ -71,8 +71,12 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
             "utilisePasskey" -> utiliser(appel.argument<String>("options")!!, rend)
             "lis" -> activite.hors(fil, rend) { lire(appel.argument<String>("nom")!!) }
             "garde" -> activite.hors(fil, rend) { garder(appel.argument<String>("nom")!!, appel.argument<ByteArray>("cle")) }
-            "puce" -> activite.hors(fil, rend) { puce() }
-            "signe" -> activite.hors(fil, rend) { signer(appel.argument<ByteArray>("enonce")!!) }
+            "puce" -> activite.hors(fil, rend) { puce(alias(appel)) }
+            "signe" -> activite.hors(fil, rend) { signer(alias(appel), appel.argument<ByteArray>("enonce")!!) }
+            "oubliePuce" -> activite.hors(fil, rend) {
+                coffre.deleteEntry(alias(appel))
+                null
+            }
             else -> rend.notImplemented()
         }
     }
@@ -156,8 +160,11 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
 
     // --- puce
 
-    private fun paire(solide: Boolean) {
-        val spec = KeyGenParameterSpec.Builder(PUCE, KeyProperties.PURPOSE_SIGN)
+    /** Une clé par identité ajoutée ; sans nom, celle du téléphone. */
+    private fun alias(appel: MethodCall) = appel.argument<String>("nom")?.let { "$PUCE/$it" } ?: PUCE
+
+    private fun paire(alias: String, solide: Boolean) {
+        val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(solide) }
@@ -168,16 +175,16 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
         }
     }
 
-    private fun puce(): ByteArray {
-        if (!coffre.containsAlias(PUCE)) {
+    private fun puce(alias: String): ByteArray {
+        if (!coffre.containsAlias(alias)) {
             // Sans puce à part (StrongBox), celle du processeur.
             try {
-                paire(solide = true)
+                paire(alias, solide = true)
             } catch (_: ProviderException) {
-                paire(solide = false)
+                paire(alias, solide = false)
             }
         }
-        val p = (coffre.getCertificate(PUCE).publicKey as ECPublicKey).w
+        val p = (coffre.getCertificate(alias).publicKey as ECPublicKey).w
         return byteArrayOf(4) + sur32(p.affineX) + sur32(p.affineY)
     }
 
@@ -186,8 +193,8 @@ class Plateforme(private val activite: Activity) : MethodChannel.MethodCallHandl
         return ByteArray(32 - o.size) + o
     }
 
-    private fun signer(enonce: ByteArray): ByteArray = Signature.getInstance("SHA256withECDSA").run {
-        initSign(coffre.getKey(PUCE, null) as PrivateKey)
+    private fun signer(alias: String, enonce: ByteArray): ByteArray = Signature.getInstance("SHA256withECDSA").run {
+        initSign(coffre.getKey(alias, null) as PrivateKey)
         update(enonce)
         sign()
     }
