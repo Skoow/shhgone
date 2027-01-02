@@ -1000,8 +1000,8 @@ function ligneMoment(m) {
   const qui = m.nom || 'Nom non public', quoi = m.video ? 'Vidéo' : 'Photo', retire = m.etat === 3;
   tete.append(el('span', qui));
   if (m.conteste === 1) tete.append(pastille('attention', 'Conteste'));
-  texte.append(tete, el('p', quoi + (retire ? ' retirée' : ' masquée') + ' · ' + MOTIFS[m.motif - 1] + ' (' + (m.motifs.find((x) => x.motif === m.motif) || { total: 0 }).total + ')'
-    + (m.fin === 0 ? ' · supprimée par l’auteur' : m.fin <= heureServeur() ? ' · durée finie' : ' · visible jusqu’au ' + heureFr(m.fin) + ' si elle est laissée en ligne'), 'meta'));
+  texte.append(tete, el('p', quoi + (retire ? ' retirée' : m.etat === 1 ? ' masquée' : m.fin > heureServeur() ? ' en ligne' : '') + ' · ' + MOTIFS[m.motif - 1] + ' (' + (m.motifs.find((x) => x.motif === m.motif) || { total: 0 }).total + ')'
+    + (m.fin === 0 ? ' · supprimée par l’auteur' : m.fin <= heureServeur() ? ' · durée finie' : ' · visible jusqu’au ' + heureFr(m.fin) + (m.etat === 0 ? '' : ' si elle est laissée en ligne')), 'meta'));
   const autres = m.motifs.filter((x) => x.motif !== m.motif);
   if (autres.length) texte.append(el('p', 'Aussi signalée : ' + autres.map((x) => MOTIFS[x.motif - 1] + ' (' + x.total + ')').join(', '), 'meta'));
   const bouton = (nom, action, confirme, dit) => {

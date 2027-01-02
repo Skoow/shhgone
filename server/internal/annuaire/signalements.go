@@ -37,8 +37,10 @@ const (
 	MotifEnfant = 5
 	motifs      = 6
 	// motifsMoment : les mêmes, puis « Violence ou menaces » (7) et « Photo de moi sans mon accord » (8), pour un Moment
-	// public seulement. Ils attendent le seuil : seul MotifEnfant masque au premier.
-	motifsMoment = 8
+	// public seulement. Ils attendent le seuil : seul MotifEnfant masque au premier. MotifPhotoDeMoi ouvre pourtant un
+	// dossier au premier : la personne sur la photo est souvent seule à signaler.
+	motifsMoment    = 8
+	MotifPhotoDeMoi = 8
 	// memoireJours : garde de l'historique après la fin du dernier blocage, et d'un signalement sans suite.
 	memoireJours = 90
 	// texteJours : garde du texte d'une contestation après la décision.

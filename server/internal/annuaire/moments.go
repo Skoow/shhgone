@@ -384,8 +384,9 @@ type SignalementMoment struct {
 }
 
 // SignalerMoment : contre un jeton « signalement ». Masqué à seuilMoment comptes différents de 30 jours ; « Danger pour
-// un enfant » : masqué et à décider dès le premier, quel que soit le compte, même déjà masqué. Laissé en ligne par le
-// propriétaire : plus rien ne le masque. Déjà signalé par la même personne, ou plus servi : même réponse, jeton
+// un enfant » : masqué et à décider dès le premier, quel que soit le compte, même déjà masqué. « Photo de moi sans mon
+// accord » : à décider dès le premier, sans masquer. Laissé en ligne par le propriétaire : plus rien ne le masque, ni ne
+// rouvre son dossier. Déjà signalé par la même personne, ou plus servi : même réponse, jeton
 // dépensé. Refus : ErrRequete ; ErrJeton ; ErrSignalements.
 func (s *Service) SignalerMoment(r SignalementMoment, jeton []byte) error {
 	e := binary.BigEndian.AppendUint32([]byte(EtiquetteMomentSignalement), r.Jour)
@@ -426,12 +427,15 @@ func (s *Service) SignalerMoment(r SignalementMoment, jeton []byte) error {
 		if err := tx.QueryRow(`SELECT count(*) FROM signalements_moments WHERE m=? AND compte=1`, r.M[:]).Scan(&gens); err != nil {
 			return err
 		}
-		enfant := r.Motif == MotifEnfant
+		enfant, photo := r.Motif == MotifEnfant, r.Motif == MotifPhotoDeMoi
 		if !enfant && (etat == MomentMasque || gens < seuilMoment) {
-			return nil
+			if photo {
+				_, err = tx.Exec(`UPDATE moments SET dossier=1, motif=iif(etat=0, ?, motif) WHERE m=? AND dossier=0`, r.Motif, r.M[:])
+			}
+			return err
 		}
 		masque = true
-		_, err = tx.Exec(`UPDATE moments SET etat=?, dossier=max(dossier, ?), motif=? WHERE m=?`, MomentMasque, enfant, r.Motif, r.M[:])
+		_, err = tx.Exec(`UPDATE moments SET etat=?, dossier=max(dossier, ?), motif=? WHERE m=?`, MomentMasque, enfant || photo, r.Motif, r.M[:])
 		return err
 	})
 	if err == nil && masque {
@@ -547,8 +551,9 @@ func (s *Service) ContesterMoment(g GesteMoment, capture bool) (envoi [16]byte, 
 }
 
 // sqlPerime : ?1 : heure, ?2 : jour d'il y a preuveJours. Échu, supprimé ou jamais fini, sauf un dossier ou un Moment
-// retiré depuis moins de preuveJours.
-const sqlPerime = `dossier=0 AND iif(etat=3, decide_jour <= ?2, fin <= ?1)`
+// retiré depuis moins de preuveJours. Le dossier d'un Moment jamais masqué ne dure que preuveJours depuis sa publication :
+// des signalements en masse ne remplissent pas le disque.
+const sqlPerime = `(dossier=0 AND iif(etat=3, decide_jour <= ?2, fin <= ?1) OR dossier=1 AND etat=0 AND jour*86400 <= ?2)`
 
 func (s *Service) perime() (heure, jour int64) {
 	return s.heure(), (int64(s.jour()) - preuveJours) * jourS
@@ -654,7 +659,7 @@ type MomentSignale struct {
 	Motifs   []ParMotif `json:"motifs"`
 }
 
-// MomentsADecider : les PersonnesMax premiers dossiers, et leur nombre en tout.
+// MomentsADecider : les PersonnesMax premiers dossiers, ceux d'un Moment encore servi en dernier, et leur nombre en tout.
 func (s *Service) MomentsADecider() (l []MomentSignale, total int, err error) {
 	l = []MomentSignale{}
 	if err := s.lecture.QueryRow(`SELECT count(*) FROM moments WHERE dossier=1`).Scan(&total); err != nil {
@@ -668,7 +673,7 @@ func (s *Service) MomentsADecider() (l []MomentSignale, total int, err error) {
 		l = append(l, x)
 		return err
 	}, `SELECT m, coalesce(a.pseudo_affiche, ''), sorte=2, etat, motif, conteste, fin*3600 FROM moments JOIN annuaire a USING(id)
-		WHERE dossier=1 ORDER BY motif<>5, fin, m LIMIT ?`, PersonnesMax)
+		WHERE dossier=1 ORDER BY motif<>5, etat=0, fin, m LIMIT ?`, PersonnesMax)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -769,6 +774,9 @@ func (s *Service) DeciderMoment(m [16]byte, d DecisionMoment) error {
 	})
 	if err != nil {
 		return err
+	}
+	if d != LaisserMoment {
+		s.mom.flux.Revoke(nomMoment(m[:]))
 	}
 	return s.oublierMoment(m)
 }

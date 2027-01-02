@@ -591,7 +591,7 @@ func TestSignalerMomentRefus(t *testing.T) {
 func TestMotifsDesMoments(t *testing.T) {
 	b := bancM(t)
 	y := b.personne(t, "zoe", 40).id
-	for _, c := range [][2]int{{7, 1}, {8, 6}} {
+	for _, c := range [][2]int{{7, 1}, {MotifPhotoDeMoi, 6}} {
 		x := b.personne(t, fmt.Sprintf("auteur%d", c[0]), 40).id
 		m, _ := b.publier(t, x, MomentPhoto, 1)
 		b.masquer(t, m.M, seuilMoment-1)
@@ -601,7 +601,7 @@ func TestMotifsDesMoments(t *testing.T) {
 		if err := b.signalerMoment(t, m.M, y, uint8(c[0])); err != nil {
 			t.Fatal(err)
 		}
-		if e := b.mien(t, x, m.M); e == nil || e.Etat != MomentMasque || e.Motif != c[0] || len(b.dossiers(t)) != 0 {
+		if e := b.mien(t, x, m.M); e == nil || e.Etat != MomentMasque || e.Motif != c[0] || len(b.dossiers(t)) != c[0]-7 {
 			t.Fatalf("%+v %+v", e, b.dossiers(t))
 		}
 		if _, err := b.a.ContesterMoment(b.geste(x, 2, m.M, texteScelle()), false); err != nil {
@@ -620,6 +620,94 @@ func TestMotifsDesMoments(t *testing.T) {
 		if b.a.valide(&r) {
 			t.Fatal("une personne signalée pour le motif d'un Moment")
 		}
+	}
+}
+
+// « Photo de moi sans mon accord » : un dossier par Moment dès le premier signalement, toujours servi, et l'auteur n'en
+// sait rien.
+func TestPhotoDeMoi(t *testing.T) {
+	b := bancM(t)
+	x := b.personne(t, "lea", 40).id
+	signaler := func(m [16]byte, motif uint8) {
+		t.Helper()
+		var r [5]byte
+		rand.Read(r[:])
+		if err := b.signalerMoment(t, m, b.personne(t, fmt.Sprintf("n%x", r[:]), 1).id, motif); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, _ := b.publier(t, x, MomentPhoto, 1)
+	for range 3 {
+		signaler(m.M, MotifPhotoDeMoi)
+	}
+	l := b.dossiers(t)
+	if len(l) != 1 || l[0].Etat != MomentVisible || l[0].Motif != MotifPhotoDeMoi || l[0].Motifs[0].Total != 3 {
+		t.Fatalf("%+v", l)
+	}
+	if e := b.mien(t, x, m.M); len(b.vus(t, x)) != 1 || e == nil || e.Etat != MomentVisible || e.Motif != 0 {
+		t.Fatalf("%+v", e)
+	}
+	if err := b.a.DeciderMoment(m.M, LaisserMoment); err != nil {
+		t.Fatal(err)
+	}
+	if signaler(m.M, MotifPhotoDeMoi); len(b.dossiers(t)) != 0 || len(b.vus(t, x)) != 1 {
+		t.Fatal("rouvert après décision")
+	}
+
+	// Déjà masqué : un dossier s'ouvre, sous le motif qui l'a masqué.
+	n, _ := b.publier(t, x, MomentPhoto, 1)
+	b.masquer(t, n.M, seuilMoment)
+	if signaler(n.M, MotifPhotoDeMoi); len(b.dossiers(t)) != 1 || b.mien(t, x, n.M).Motif != 1 {
+		t.Fatalf("%+v", b.dossiers(t))
+	}
+	if err := b.a.DeciderMoment(n.M, RetirerMoment); err != nil || len(b.vus(t, x)) != 1 {
+		t.Fatal(err)
+	}
+	// Retiré sans avoir été masqué : plus servi.
+	signalerPuis := func(d DecisionMoment) {
+		p, _ := b.publier(t, x, MomentPhoto, 1)
+		signaler(p.M, MotifPhotoDeMoi)
+		if err := b.a.DeciderMoment(p.M, d); err != nil || len(b.vus(t, x)) != 1 {
+			t.Fatal(err)
+		}
+	}
+	signalerPuis(RetirerMoment)
+}
+
+// Une app modifiée ouvre des dossiers sans fin : ils passent après tous les autres, et ceux d'un Moment jamais masqué
+// s'effacent après preuveJours.
+func TestPhotoDeMoiNeNoiePas(t *testing.T) {
+	b := bancM(t)
+	y := b.personne(t, "zoe", 40).id
+	var noyes [][16]byte
+	for i := range PersonnesMax + 2 {
+		m, _ := b.publier(t, b.personne(t, fmt.Sprintf("noye%d", i), 40).id, MomentPhoto, 1)
+		if err := b.signalerMoment(t, m.M, y, MotifPhotoDeMoi); err != nil {
+			t.Fatal(err)
+		}
+		noyes = append(noyes, m.M)
+	}
+	x := b.personne(t, "lea", 40).id
+	conteste, _ := b.publier(t, x, MomentVideo, 1)
+	b.masquer(t, conteste.M, seuilMoment)
+	if _, err := b.a.ContesterMoment(b.geste(x, 2, conteste.M, texteScelle()), false); err != nil {
+		t.Fatal(err)
+	}
+	danger, _ := b.publier(t, x, MomentVideo, 1)
+	if err := b.signalerMoment(t, danger.M, y, MotifEnfant); err != nil {
+		t.Fatal(err)
+	}
+	l, total, err := b.a.MomentsADecider()
+	if err != nil || total != PersonnesMax+4 || len(l) != PersonnesMax || l[0].M != nomMoment(danger.M[:]) || l[1].M != nomMoment(conteste.M[:]) {
+		t.Fatalf("%d %v %+v", total, err, l[:2])
+	}
+	b.clk.Add((preuveJours - 1) * 24 * time.Hour)
+	if err := b.a.PurgerMoments(); err != nil || !b.present(t, noyes[0]) {
+		t.Fatal("effacé trop tôt", err)
+	}
+	b.clk.Add(24 * time.Hour)
+	if err := b.a.PurgerMoments(); err != nil || b.present(t, noyes[0]) || !b.present(t, danger.M) || !b.present(t, conteste.M) {
+		t.Fatal(err)
 	}
 }
 

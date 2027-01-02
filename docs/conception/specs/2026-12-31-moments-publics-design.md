@@ -52,6 +52,8 @@ se fait sans session : il faudra donc un droit anonyme qui dise l'offre sans dir
 - Six motifs : contenu sexuel (4), violence ou menaces (7), haine ou harcèlement (1), danger pour un enfant (5), photo de moi sans mon accord (8), autre (6). Les
   numéros 1 à 6 sont ceux des personnes ; 7 et 8 n'existent que pour un Moment. Un blocage décidé après l'un d'eux porte « Harcèlement ou menaces » ou « Autre ».
 - **« Danger pour un enfant »** : masqué et dossier au premier signalement, quel que soit le compte.
+- **« Photo de moi sans mon accord »** : dossier au premier signalement, **sans masquer** ; les suivants s'y comptent. Laissé en ligne, il ne se rouvre pas.
+  L'auteur n'en voit rien.
 - Même réponse si c'est déjà fait, ou si le Moment n'est plus là. L'auteur ne sait ni qui, ni combien.
 
 ```
@@ -72,7 +74,7 @@ retiré).
 
 ## 6. Le propriétaire
 
-Panneau, rubrique Modération, « Moments » : les dossiers seulement, danger pour un enfant d'abord. « Laisser en ligne », « Retirer », « Retirer et bloquer » (l'auteur
+Panneau, rubrique Modération, « Moments » : les 50 premiers dossiers et leur nombre en tout : danger pour un enfant, puis les Moments masqués ou contestés, puis ceux encore en ligne. « Laisser en ligne », « Retirer », « Retirer et bloquer » (l'auteur
 passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature, contestation scellée et octets encore chiffrés). L'image n'est **jamais** montrée dans le panneau.
 20 décisions par heure, avec les blocages.
 
@@ -80,11 +82,11 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 
 - À la fin, à la suppression, au bannissement : la ligne d'abord (plus rien n'est servi, les lectures en cours sont coupées), puis le fichier, au plus tard à la minute.
 - Envoi jamais fini : 2 heures.
-- **Dossier ouvert** : gardé jusqu'à la décision, même après la fin ou une suppression par l'auteur, sans être servi. **Retiré** : gardé 30 jours, le temps de contester.
 - **Vues** : des ouvertures, pas des personnes ; une par droit de lecture servi. Compté en mémoire, ajouté chaque minute au Moment, effacé avec lui ; ni qui, ni quand.
   Montré à l'auteur seul. Revoir le même Moment compte une fois de plus : l'app garde ce qu'elle a lu. Une app modifiée peut gonfler le nombre, dans la limite de ses recherches.
   Sur un Moment ouvert par une seule personne, l'auteur peut deviner qui.
 - **Capture d'une contestation** : une, `capture: true` dans `/contest`, envoyée comme une photo de signalement, ses clés dans le texte scellé ; effacée avec la décision.
+- **Dossier ouvert** : gardé jusqu'à la décision, même après la fin ou une suppression par l'auteur, sans être servi. Jamais masqué : 30 jours au plus. **Retiré** : gardé 30 jours, le temps de contester.
   Compte supprimé : tout part. *À valider avec l'avocat*, comme la transmission aux autorités.
 - Un quart de `SHH_STORAGE_MAX` au plus, compté à part : des Moments n'empêchent jamais un message ou un fichier de partir par ce plafond.
 
@@ -98,6 +100,7 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 | Publier, supprimer ou contester pour un autre | signature de l'identité, présente dans la condition de l'écriture (`TestGestesDUnAutre`) |
 | Signaler dix fois ; signaler par ses deux profils | un par personne, l'identité ajoutée ne compte pas (`TestMasquer`) |
 | Demander un Moment masqué, échu ou supprimé avec un droit gardé | état relu à chaque segment, lecture en cours coupée (`TestPlusServi`) |
+| Noyer le panneau avec « photo de moi sans mon accord » | 3 jetons par jour et par compte, un dossier par Moment, rangé après tous les autres, effacé après 30 jours (`TestPhotoDeMoiNeNoiePas`) |
 | Aspirer | 10 recherches par fenêtre, octets comptés par droit (`TestBudget`) |
 | Remplir le disque | quota, place réservée, plafond à part, envois abandonnés effacés (`TestPlace`, `TestPurger`) |
 | Chemin, SQL, motif inventé | numéro de taille fixe écrit en base64url, paramètres, liste fermée |
@@ -107,8 +110,8 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 
 - *Moyenne* : **un seul compte, même neuf, masque trois Moments par jour** avec « danger pour un enfant », et ouvre autant de dossiers. C'est la règle voulue ; « Laisser en ligne » les
   rend, et ils ne se masquent plus seuls.
-- *Moyenne* : **« Photo de moi sans mon accord » attend dix comptes et n'ouvre aucun dossier**, comme tout motif sauf « danger pour un enfant ». La personne sur la photo est
-  souvent seule à signaler : la photo reste visible. Proposé : un dossier au premier signalement, sans masquer.
+- *Faible* : une photo signalée « de moi sans mon accord » reste en ligne jusqu'à la décision. Beaucoup de faux dossiers de ce motif retardent les vrais, qui sont rangés
+  avec eux ; passé 30 jours sans décision, un dossier de ce motif s'efface.
 - *Moyenne* : dix comptes de 30 jours masquent un Moment le jour même. L'auteur conteste, le propriétaire tranche.
 - *Moyenne* : 10 photos et 10 vidéos font 550 Mio par jour et par identité ; quelques centaines de comptes très actifs rempliraient la place des Moments. À revoir avant l'ouverture.
 - Les Moments comptent dans l'espace de 5 Go, avec les fichiers, par des jetons anonymes (`2027-01-01-gros-fichiers-et-espace-design.md` §3).

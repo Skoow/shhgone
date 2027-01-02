@@ -1955,7 +1955,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-292, Moments publics sur le serveur** (D42-280, D42-285 ; codé le 1er janvier 2027 : serveur et panneau ; fermé, `SHH_MOMENTS_PUBLICS`) :
   - **Chiffrés, jamais lus** : le serveur garde des octets, leur empreinte et la signature de l'auteur. Sans session : les deux profils d'une personne ne sont pas reliés. Jamais une
     identité jetable, introuvable ou bloquée ; 10 photos et 10 vidéos par jour ; 3 jours pour tous tant que le serveur ne connaît pas les offres (`server/internal/offres`).
-  - **Signalés** : masqués à dix comptes, sans dossier ; dossier si l'auteur conteste, et dès le premier « Danger pour un enfant ». « Laisser en ligne », « Retirer », « Retirer et bloquer ».
+  - **Signalés** : masqués à dix comptes, sans dossier ; dossier si l'auteur conteste, et dès le premier « Danger pour un enfant ». « Photo de moi sans mon accord » (décision du
+    propriétaire, 2 janvier 2027) : un dossier par Moment dès le premier, sans masquer, qui compte les suivants ; rangé après les autres, effacé après 30 jours sans décision. Un blocage décidé après
+    « Violence ou menaces » porte « Harcèlement ou menaces », après « Photo de moi », « Autre » (confirmé). « Laisser en ligne », « Retirer », « Retirer et bloquer ».
   - **Écart à signaler** : la photo du dossier est celle du serveur, signée par l'auteur, et non une copie scellée par l'app de qui signale. Une copie pourrait être truquée pour accuser
     quelqu'un. Elle n'est pas scellée une deuxième fois vers le propriétaire : un Moment public peut être ouvert par tous.
   - **À confirmer** : un seul compte, même neuf, masque trois Moments par jour avec « Danger pour un enfant » ; 550 Mio par jour et par identité ; Moment retiré gardé 30 jours.
