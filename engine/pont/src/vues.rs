@@ -1,5 +1,6 @@
 //! Ce que les écrans montrent, en lecture seule : rien de secret n'y est, sinon les textes eux-mêmes.
 use crate::pieces::Id;
+use crate::porte;
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::kdf::sha256;
@@ -93,6 +94,10 @@ pub fn compte(app: &App, groupes: &Groupes, membres: Option<&Ik>, maintenant: u6
         "entrees": entrees.collect::<Vec<_>>(),
         "statut": conv.map(|c| format!("{:?}", c.statut()).to_lowercase()),
     })
+}
+
+pub fn banni(b: &porte::Banni) -> Value {
+    json!({ "numero": b.numero, "motif": b.motif, "efface": b.efface, "pseudo": b.pseudo })
 }
 
 /// Bloqués sans réseau : à l'écran comme s'ils l'étaient déjà.

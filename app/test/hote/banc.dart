@@ -83,6 +83,25 @@ class Serveur {
     await pret.future.timeout(const Duration(seconds: 30), onTimeout: () => throw StateError('serveur muet : $dit'));
   }
 
+  /// Par la commande du fondateur ; rend le numéro « B-… ».
+  Future<String> bannit(String compte) async {
+    final p = await Process.start(
+      serveurBinaire!,
+      ['admin', 'bannir', '-', '--motif', '6'],
+      includeParentEnvironment: false,
+      environment: {
+        'SHH_DATA_DIR': donnees.path,
+        'SHH_ORIGIN': origine,
+        'SHH_COMPTES': '1',
+        'SHH_COMPTES_CLE_FILE': '${_dossier.path}/secrets/cle',
+      },
+    );
+    p.stdin.write(compte);
+    await p.stdin.close();
+    final dit = await p.stdout.transform(utf8.decoder).join();
+    return RegExp(r'B-[0-9A-Z-]{15}').firstMatch(dit)![0]!;
+  }
+
   /// Arrêt brutal.
   Future<void> tue() async {
     _proc.kill(ProcessSignal.sigkill);

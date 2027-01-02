@@ -206,6 +206,8 @@ pub struct Tete {
     depart: Option<Depart>,
     ancre: Option<Secret>,
     session_finie: bool,
+    /// Dit par la dernière connexion.
+    banni: Option<porte::Banni>,
     verrouille: bool,
     /// App quittée à cette heure.
     partie: Option<u64>,
@@ -378,6 +380,7 @@ impl Tete {
             depart: None,
             ancre: None,
             session_finie: false,
+            banni: None,
             verrouille: false,
             partie: None,
             inscription: None,
@@ -1513,10 +1516,15 @@ impl Tete {
                 self.attente = Some(a);
                 self.rater(n, "code");
             }
-            Fini::Passee(n, Ok(Passage::Ici(k))) => match self.rouvrir(k) {
-                Ok(()) => self.reussir(n, json!({})),
-                Err(e) => self.rater(n, e),
-            },
+            Fini::Passee(n, Ok(Passage::Ici(k, b))) => {
+                self.banni = b;
+                let r = self.rouvrir(k);
+                self.rendre(n, r, |()| json!({}));
+            }
+            Fini::Passee(n, Ok(Passage::Banni(b))) => {
+                self.banni = Some(b);
+                self.rater(n, "banni");
+            }
             Fini::Passee(n, Err(e)) => {
                 self.chercher_preuve();
                 self.rater(n, e);
@@ -1715,7 +1723,7 @@ impl Tete {
         self.k_compte = Some(x.k_compte);
         self.inscription = None;
         self.attente = None;
-        self.session_finie = false;
+        (self.session_finie, self.banni) = (false, None);
         self.verrouille = false;
         self.garder_cle();
         if self.app.is_none() {
@@ -1962,7 +1970,7 @@ impl Tete {
         self.compte = None;
         (self.k_contenu, self.k_compte) = (None, None);
         (self.veille, self.joint, self.ancre) = (Veille::default(), false, None);
-        (self.verrouille, self.session_finie) = (false, false);
+        (self.verrouille, self.session_finie, self.banni) = (false, false, None);
         self.gardes.clear();
         self.a_verifier = None;
     }
@@ -2863,7 +2871,8 @@ impl Tete {
         let ouverte = self.app.as_ref().filter(|_| porte == "ouverte");
         let heure = self.app.as_ref().and_then(|a| a.heure(t));
         let mut v = json!({ "a": "vue", "porte": porte,
-            "connu": self.compte.as_ref().map(|c| &c.pseudo) });
+            "connu": self.compte.as_ref().map(|c| &c.pseudo),
+            "banni": self.banni.as_ref().map(vues::banni) });
         if let Some(app) = ouverte {
             v["compte"] = vues::compte(
                 app,

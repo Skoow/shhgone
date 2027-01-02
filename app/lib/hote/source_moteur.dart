@@ -232,6 +232,15 @@ class SourceMoteur extends SansMoteur {
     _porte = Porte.values.byName(v['porte']! as String);
     final nom = v['connu'] as String?;
     _connu = nom == null || nom.isEmpty ? null : Personne(id: 'moi', nom: nom, compte: nom);
+    final b = v['banni'] as Action?;
+    banni = b == null
+        ? null
+        : (
+            numero: b['numero']! as String,
+            motif: b['motif']! as int,
+            efface: DateTime.tryParse(b['efface'] as String? ?? ''),
+            compte: b['pseudo'] as String?,
+          );
     if (_porte != Porte.ouverte) {
       // Rien du compte ne reste derrière la porte.
       _aGarder?.cancel();
@@ -282,6 +291,10 @@ class SourceMoteur extends SansMoteur {
     if (avant != Porte.ouverte) _carnet.lignes = _local.appels;
     if (_media != null) _lisAppels(_liste(v['appels']));
   }
+
+  /// Compte banni, dit par la dernière connexion : de quoi contester (D42-286). [efface] : jour de l'effacement, null
+  /// s'il est passé ; [motif] : de 1 à 10.
+  ({String numero, int motif, DateTime? efface, String? compte})? banni;
 
   /// Demandes reçues, telles que le moteur les dit.
   var _recues = <Action>[];

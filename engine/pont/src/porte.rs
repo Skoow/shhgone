@@ -61,7 +61,39 @@ pub enum Passage {
     Entre(Entre),
     Code(Attente),
     /// Le serveur n'a plus ce compte, ou l'a banni : ce que ce téléphone garde se rouvre, sans lui (D42-303).
-    Ici(Cle),
+    Ici(Cle, Option<Banni>),
+    Banni(Banni),
+}
+
+/// De quoi contester (D42-286).
+pub struct Banni {
+    pub numero: String,
+    pub motif: u8,
+    /// Jour de l'effacement, « AAAA-MM-JJ » ; `None` : déjà effacé.
+    pub efface: Option<String>,
+    pub pseudo: Option<String>,
+}
+
+fn banni(r: &Recue, moyen: &Moyen) -> Option<Banni> {
+    let b = compte::lire_banni(&r.lue())?;
+    let profil = b.coffre.and_then(|c| {
+        let k = match (&c.par, moyen) {
+            (Ouvre::Passkey { enveloppes, .. }, Moyen::Passkey(cred)) => {
+                compte::rouvrir(&c.h, cred, enveloppes)
+            }
+            (Ouvre::Cle { enveloppe }, Moyen::Cle(recup)) => {
+                compte_par_recup(&c.h, recup, enveloppe).ok()
+            }
+            _ => None,
+        };
+        c.profil(&k?)
+    });
+    Some(Banni {
+        numero: b.numero,
+        motif: b.motif,
+        efface: b.efface,
+        pseudo: profil.map(|p| p.pseudo),
+    })
 }
 
 /// De quoi rouvrir ce que ce téléphone garde : le compte, sa passkey et ses enveloppes.
@@ -303,17 +335,20 @@ pub async fn par_passkey(l: Lien, r: Reglage, ici: Option<Gardee>) -> Resultat<P
     let c = l.http(compte::connecter()).await;
     if let (None, Some((h, passkey))) = (&c, &ici) {
         let k = deverrouiller(l, r, *h, passkey.clone()).await;
-        return k.map(Passage::Ici);
+        return k.map(|k| Passage::Ici(k, None));
     }
     let (e, cred) = connexion(&l, &r, c).await?;
-    let e = match compte::lire_entree(&e.lue()) {
-        Err(Erreur::Serveur { code, .. }) if matches!(&*code, "identifiants" | "banni") => {
-            let k = ici.and_then(|(h, (_, enveloppes))| compte::rouvrir(&h, &cred, &enveloppes));
-            return k.map(Passage::Ici).ok_or("refuse");
+    let ici = ici.and_then(|(h, (_, enveloppes))| compte::rouvrir(&h, &cred, &enveloppes));
+    let moyen = Moyen::Passkey(cred);
+    let banni = banni(&e, &moyen);
+    match (compte::lire_entree(&e.lue()), ici, banni) {
+        (Err(_), Some(k), b @ Some(_)) => Ok(Passage::Ici(k, b)),
+        (Err(Erreur::Serveur { code, .. }), Some(k), None) if code == "identifiants" => {
+            Ok(Passage::Ici(k, None))
         }
-        e => e.map_err(|e| mot(&e))?,
-    };
-    passer(e, Moyen::Passkey(cred))
+        (Err(_), None, Some(b)) => Ok(Passage::Banni(b)),
+        (e, ..) => passer(e.map_err(|e| mot(&e))?, moyen),
+    }
 }
 
 /// Par la clé de récupération, dont seule la clé d'accès part.
@@ -323,8 +358,11 @@ pub async fn par_cle(l: Lien, r: Reglage, saisie: Zeroizing<String>) -> Resultat
     let a = appareil(&l, &r, &compte::defi_recup(&p.altcha)).await?;
     let q = compte::recuperer(&recup.acces(), &champs(&p), &a);
     let e = recue(l.http(q).await)?;
-    let e = compte::lire_entree(&e.lue()).map_err(|e| mot(&e))?;
-    passer(e, Moyen::Cle(recup))
+    let moyen = Moyen::Cle(recup);
+    if let Some(b) = banni(&e, &moyen) {
+        return Ok(Passage::Banni(b));
+    }
+    passer(compte::lire_entree(&e.lue()).map_err(|e| mot(&e))?, moyen)
 }
 
 /// Le code donné par l'ancien téléphone ; faux, il se retape.

@@ -198,6 +198,9 @@ serveur ; le natif devra signer par nom de clé et savoir l'effacer (identité r
 - App ouverte sans réseau : une demande qui a besoin du serveur est refusée « reseau », jamais laissée sans réponse. Bloquer vaut tout de
   suite : gardé sur l'appareil (`a_bloquer`), caché à l'écran, puis envoyé au serveur avant toute autre demande à l'ouverture suivante des
   conversations. Limite : tant que le réseau n'est pas revenu, la boîte reste ouverte sur le serveur, et un autre téléphone n'en sait rien.
+- Compte banni (D42-286) : la connexion par passkey ou par clé répond « banni » et la vue porte `banni` (`numero`, `motif` de 1 à 10, `efface`,
+  `pseudo` si le coffre s'ouvre). Sur le téléphone qui gardait le compte, ce qu'il garde s'ouvre quand même. Rien n'en est écrit sur le
+  disque. Manque l'écran : `SourceMoteur.banni` le donne, aucun écran ne le montre encore.
 - Réglages : le verrou, les accusés de lecture et la recherche suivent la personne (coffres) ; les autres restent sur
   l'appareil, le coffre n'a pas de place pour eux.
 - Clé de récupération : copiée ou notée, un groupe tiré au hasard se retape avant d'entrer (D42-280).
