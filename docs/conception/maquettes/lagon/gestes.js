@@ -92,8 +92,6 @@ function tireDem(x, e0) {
 }
 
 // Le logo des quatre pages : S en tête de la barre, son point dit le réseau ; il se redessine quand le réseau revient.
-let coupeAvant = false;
-const petitS = () => { const coupe = horsLigne || maille, revient = coupeAvant && !coupe; coupeAvant = coupe; return `<span class="zs ${coupe ? "coupe" : revient ? "revient" : ""}" role="img" aria-label="Shhgone, ${coupe ? "hors réseau" : "en ligne"}">${LOGO}</span>`; };
 
 // Une seule entrée pour ces deux gestes ; sur un vrai doigt, le défilement attend quand on tire la fenêtre.
 function gestes(x) {

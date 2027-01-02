@@ -1,0 +1,58 @@
+// Les quatre onglets : en-tête commun, menu du compte, feuilles « + », page Moments, Aide.
+ICONES.moments = '<g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><rect x="84" y="44" width="128" height="168" rx="28"/><path d="M52 76v104M130 104l36 24-36 24z"/></g>';
+ICONES["moments!"] = '<path fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" d="M50 78v100"/><path fill-rule="evenodd" d="M112 36h72a36 36 0 0 1 36 36v112a36 36 0 0 1-36 36h-72a36 36 0 0 1-36-36V72a36 36 0 0 1 36-36zm20 58v68l50-34z"/>';
+
+// Le compte à gauche, le titre, une capsule à droite. La loupe s'ouvre vers la gauche et prend toute la ligne.
+const tetep = (t, champ = "", gestes = "") => `<header class="hp"><button class="moic" data-a="moncompte" aria-haspopup="menu" aria-label="Mon compte${ailleurs() ? `, ${ailleurs()} messages non lus sur les autres identités` : ""}">${idav(idc, 0, 0)}${ailleurs() ? `<b class="nb">${nbMax(ailleurs())}</b>` : ""}</button><h1>${t}</h1>${champ || gestes ? `<div class="vp">${champ ? `<label class="cherche">${ic("magnifying-glass")}<input data-s="${champ}" enterkeyhint="search" placeholder="Rechercher" aria-label="Rechercher dans ${t}" autocomplete="off"></label><button class="fincherche" data-a="fincherche" aria-label="Fermer la recherche">${ic("x")}</button>` : ""}${gestes}</div>` : ""}</header>${horsReseau()}`;
+// Seulement quand quelqu'un attend une réponse.
+const ligneDemandes = () => { const n = demandes.length; return n ? `<button class="demr" data-a="demandes"><span>${demandes.slice(0, 3).map(([k]) => av(k)).join("")}</span><b>${n} demande${n > 1 ? "s" : ""}</b>${ic("caret-right")}</button>` : ""; };
+const rondsF = (l) => `<div class="ronds4">${l.map(([i, t, d]) => `<button ${d}><i>${ic(i)}</i>${t}</button>`).join("")}</div>`;
+const chercheF = (s, t) => `<label class="cherche">${ic("magnifying-glass")}<input data-s="${s}" placeholder="${t}" aria-label="${t}" autocapitalize="off" autocomplete="off" spellcheck="false"></label>`;
+const pourAppel = (q) => vus(CONTACTS).filter((k) => !partis.has(k) && plat(NOMS[k]).includes(q)).map((k) => `<div class="li">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span></span><button class="rond" data-va="appel" data-q="${k}" aria-label="Appeler ${NOMS[k]}">${ic("phone")}</button><button class="rond" data-va="appel" data-q="${k}" data-video="1" aria-label="Appel vidéo avec ${NOMS[k]}">${ic("video-camera")}</button></div>`).join("") || `<p class="rien">Aucun contact</p>`;
+
+// Désactivés, les Moments n'ont plus d'onglet.
+let momentsOn = true;
+const poseOnglets = () => { const i = ONGLETS.findIndex(([n]) => n === "moments"); if (momentsOn && i < 0) ONGLETS.splice(2, 0, ONGLET_M); if (!momentsOn && i >= 0) ONGLETS.splice(i, 1); };
+const ONGLET_M = ONGLETS.find(([n]) => n === "moments");
+// Les Moments à voir d'abord, puis ceux déjà vus.
+const suiteM = () => MOMENTS.map(([k]) => k).filter((k) => !partis.has(k) && !caches.has(k)).sort((a, b) => momentsVus.has(a) - momentsVus.has(b));
+const carteM = (k, n) => `<button data-a="moment" data-k="${k}" class="${momentsVus.has(k) ? "dejavu" : ""}" aria-label="${k === "moi" ? "Mon Moment" : `Moment de ${NOMS[k]}`}${momentsVus.has(k) ? ", déjà vu" : ""}, encore ${resteT(finM(k)[0])}">${imageM(momentsDe(k).at(-1))}${contourM(k)}<span>${n}${resteM(k)}</span>${k === "moi" ? `<em>${ic("eye")}${vusDe(mesM().at(-1)).length}</em>` : ""}</button>`;
+ECRANS.moments = () => `<div class="ecran">${tetep("Moments")}<div class="nappe"><div class="defile"><section class="moments" aria-label="Moments"><div><button data-a="momentneuf" class="vide"><i>${ic("camera")}</i><span>Créer</span></button>${mesM().length ? carteM("moi", "Le mien") : ""}${suiteM().map((k) => carteM(k, NOMS[k])).join("")}</div></section></div></div></div>`;
+
+// Nous contacter : un seul message à la fois, sans adresse e-mail.
+const MOTIFSC = ["Un problème dans l'app", "Mon compte", "Un abonnement", "Une idée", "Autre"];
+let contactParti = false;
+ECRANS.aide = () => page("Aide", gr(rg("chat-text", "Nous contacter", contactParti ? "Message envoyé" : "", "contacter"), rg("list-checks", "Journal de débogage", "", "journal")) + section("À propos", rg("scales", "Conditions", "", "conditions"), rg("eye-slash", "Données visibles par le serveur", "", "voyons"), rg("export", "Open source", "", "codeouvert"), rg("file", "Licences", "", "licences")) + `<p class="versa">Shhgone 1.0</p>`);
+
+Object.assign(ACT, {
+  fincherche(x, b) { const i = $("input", b.closest(".vp")); i.value = ""; SAISIE[i.dataset.s](x, i); i.blur(); },
+  moncompte(x) {
+    x.ferme(); const choix = { discussions: ["choisirdisc", "Sélectionner des conversations"], appels: ["choisirappels", "Sélectionner des appels"] }[x.nom];
+    x.el.insertAdjacentHTML("beforeend", `<div class="voile net clair"></div><div class="menu mapp mcpt" role="menu">${IDS.map((d, i) => `<button role="menuitemradio" aria-checked="${i === idc}" data-a="idchoix" data-i="${i}">${idav(i, 0, 0)}<span>${esc(d.n)}</span>${i === idc ? ic("check") : idnb(d)}</button>`).join("")}<hr>${choix ? `<button role="menuitem" data-a="${choix[0]}">${ic("check-circle")}<span>${choix[1]}</span></button>` : ""}<button role="menuitem" data-va="reglages">${ic("gear-six")}<span>Paramètres</span></button></div>`);
+  },
+  nouveau(x) { x.feuille(`<h2>Nouvelle discussion</h2>${chercheF("contact", "Nom ou nom de compte")}<div class="horsq0">${rondsF([["qr-code", "Mon QR", 'data-va="profil" data-dou="discussions"'], ["scan", "Scanner", 'data-a="scanner"'], ["users-three", "Groupe", 'data-a="nvgroupe"'], ["megaphone-simple", "Canal", 'data-a="nvcanal"']])}${ligneDemandes()}${favoris()}</div><div class="liste">${mesContacts("")}</div><div class="resul"></div>`); },
+  nvappel(x) { x.feuille(`<h2>Nouvel appel</h2>${chercheF("pourappel", "Rechercher")}<div class="liste">${pourAppel("")}</div>`); },
+  muetf(x, b) { const m = (x.muet[x.qui] = !x.muet[x.qui]); b.setAttribute("aria-checked", m); $("i", b).innerHTML = ic(m ? "bell-slash" : "bell"); },
+  momentsoui(x) { momentsOn = !momentsOn; poseOnglets(); relit(x); },
+  dureem(x) { x.feuille(`<h2>Suppression des messages</h2>${choixDuree(x)}${dits([["eye", "Après lecture,", "le contour de l'heure montre le temps qui reste"], ["clock", "Jamais ouvert :", "effacé au bout de 7 jours"]], "")}`); },
+  // Un blocage contesté arrive avec son numéro.
+  contacter(x, b) {
+    const dossier = typeof b === "string" ? b : "";
+    if (contactParti) return x.feuille(`<h2>Nous contacter</h2><div class="dessinf">${duo2("hourglass-medium")}<p><b>Message envoyé</b>Réponse dans l'app, sous 2 semaines à 1 mois.</p></div>${gros("OK", "ferme")}`);
+    x.feuille(`<h2>Nous contacter</h2>${dossier ? `<p class="dossierc">${ic("prohibit")}${dossier}</p>` : `<div class="rang motifsc" role="radiogroup" aria-label="Motif">${MOTIFSC.map((m, i) => `<button role="radio" aria-checked="${!i}" data-a="motifc">${m}</button>`).join("")}</div>`}<textarea class="motlibre" data-s="contacttexte" maxlength="1000" placeholder="Que se passe-t-il ?" aria-label="Message"></textarea>${gr(`<button data-a="capturec">${ic("image")}<span>Joindre une capture</span>${ic("plus")}</button>`, inter("file", `Joindre le journal<small>Ni message, ni contact, ni nom</small>`, "journalc", true))}<button class="gros" data-a="contactok" disabled>Envoyer</button>`);
+  },
+  motifc(x, b) { x.coche(b); },
+  capturec(x, b) { b.classList.toggle("jointe"); $("span", b).textContent = b.matches(".jointe") ? "Capture jointe" : "Joindre une capture"; $(".ic:last-child", b).outerHTML = ic(b.matches(".jointe") ? "check" : "plus"); },
+  journalc(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); },
+  contactok(x) { contactParti = true; if (x.nom === "aide") relit(x); ACT.contacter(x); },
+  journal(x) { x.feuille(`<h2>Journal de débogage</h2>${dits([["file", "Il contient :", "version de l'app, modèle du téléphone, erreurs et leur heure"], ["eye-slash", "Jamais :", "messages, contacts, noms, numéros, position"]], "")}<pre class="journal">18:02  App 1.0, iPhone, iOS 26.2
+18:02  Connexion établie
+18:04  Photo : envoi interrompu, repris
+18:04  Photo : envoi terminé</pre>${gros("Envoyer le journal", "journalok")}`); },
+  journalok(x) { x.ferme(); x.dit("Journal envoyé", 0, 0, "check"); },
+});
+Object.assign(SAISIE, {
+  pourappel: (x, i) => { $(".feuille .liste", x.el).innerHTML = pourAppel(plat(i.value.trim())); },
+  appels: (x, i) => { const q = plat(i.value.trim()); $$(".appels .lia", x.el).forEach((l) => (l.hidden = !plat(NOMS[l.dataset.q]).includes(q))); $$(".appels .titreg", x.el).forEach((t) => { let n = t.nextElementSibling, vu = false; for (; n && !n.matches(".titreg"); n = n.nextElementSibling) vu ||= !n.hidden; t.hidden = !vu; }); },
+  contacttexte: (x, i) => { $("[data-a=contactok]", x.el).disabled = i.value.trim().length < 3; },
+});

@@ -14,7 +14,7 @@ function deverrouille(x, k) {
 }
 const listeDe = (x, s) => classees().filter((l) => s.has(l[0])).map((l) => rangee(l, x)).join("");
 // Une carte par ensemble, comme ailleurs ; « Remettre » ramène une discussion d'un toucher, sans attendre son prochain message.
-// Modifier la liste : tenir l'onglet Discussions. Une colonne de ronds, une barre à la place des onglets, comme pour les messages.
+// Modifier la liste : menu du compte, « Sélectionner des conversations ». Une colonne de ronds, une barre à la place des onglets, comme pour les messages.
 const disCoches = (x) => $$(".tridisc .li[aria-checked=true]", x.el).map((l) => l.dataset.k);
 Object.assign(ACT, {
   choisirdisc(x) {

@@ -1,6 +1,6 @@
 // Écrans des groupes, fichiers, appels, confidentialité, verrou et compte ; `ACT` complète les actions d'app.js.
 const esc = (t) => { const s = document.createElement("span"); s.textContent = t; return s.innerHTML.replaceAll('"', "&quot;"); };
-const page = (t, h, dest = "reglages") => `<div class="ecran"><div class="tete"><button class="rond" data-va="${dest}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>${t}</h1></div><div class="nappe"><div class="defile bas">${h}</div></div></div>`;
+const page = (t, h, dest = "reglages") => `<div class="ecran">${dest === "onglet" ? tetep(t) : `<div class="tete"><button class="rond" data-va="${dest}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>${t}</h1></div>`}<div class="nappe"><div class="defile bas">${h}</div></div></div>`;
 // Le bouton rouge de tous les balayages : même mot, même icône, partout.
 const glisseSup = (a, d) => `<button class="d" data-a="${a}" ${d}>${ic("trash")}<span>Supprimer</span></button>`;
 const gr = (...l) => `<div class="gr">${l.join("")}</div>`;
@@ -18,9 +18,12 @@ const pi = (k) => `<span class="info" role="button" tabindex="0" data-a="voir" d
 // Le titre d'une option et son « i », toujours sur la même ligne.
 const ti = (t, k) => INFOS[k] ? `<span class="lt">${t}${pi(k)}</span>` : t;
 // Haut de fiche commun : photo, nom, nom de compte, trois gestes au plus [icône, mot, attributs].
-const joindre = (k) => [["phone!", "Appeler", `data-va="appel" data-q="${k}"`], ["chat-circle-dots!", "Message", `data-va="conversation" data-q="${k}"`], ["video-camera!", "Vidéo", `data-va="appel" data-q="${k}" data-video="1"`]];
+const joindre = (k) => [["video-camera", "Vidéo", `data-va="appel" data-q="${k}" data-video="1"`], ["phone", "Vocal", `data-va="appel" data-q="${k}"`], ["chat-circle-dots", "Message", `data-va="conversation" data-q="${k}"`]];
+const gestesFiche = (x, k) => [...joindre(k).slice(0, 2), [x.muet[k] ? "bell-slash" : "bell", "Sourdine", `data-a="muetf" role="switch" aria-checked="${!!x.muet[k]}"`], ["magnifying-glass", "Rechercher", 'data-a="cherchefil"']];
+// Les deux gestes graves, toujours à la fin et dans leur carte.
+const gesteRouge = (k, bloque = "bloquer") => `<div class="gr rouge"><button data-a="${bloque}" data-k="${k}">${ic("prohibit")}<span>Bloquer</span></button><button data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${ic("flag")}<span>${SIGNALES.has(k) ? "Signalé" : "Signaler"}</span></button></div>`;
 const etoile = (k) => CONTACTS.includes(k) ? `<button class="etoile" role="switch" aria-checked="${FAVORIS.has(k)}" data-a="favori" data-k="${k}" aria-label="Favori">${ic("star")}${ic("star!")}</button>` : "";
-const hautFiche = (k, { nom = nomc(k) + pastille(k), sous = `@${compte(k)}${JETABLES.has(k) ? ", identité jetable" : ""}`, actes = joindre(k), coin = etoile(k) } = {}) => `<div class="ficha"><span class="cadrea">${avs(k)}</span>${k === "notes" ? "" : astre(k)}<h2>${nom}</h2>${coin}<small>${sous}</small>${actes.length ? `<div class="trio joindre3">${actes.map(([i, t, d]) => `<button ${d}>${ic(i)}${t}</button>`).join("")}</div>` : ""}</div>`;
+const hautFiche = (k, { nom = nomc(k) + pastille(k), sous = `@${compte(k)}${JETABLES.has(k) ? ", identité jetable" : ""}`, actes = joindre(k), coin = etoile(k) } = {}) => `<div class="ficha"><span class="cadrea">${avs(k)}</span><h2>${nom}</h2>${coin}<small>${sous}</small>${actes.length ? rondsF(actes) : ""}</div>`;
 // Une explication reste fermée tant qu'on ne la demande pas, et se referme seule.
 const INFOT = 10000;
 const PI = `<button class="info" data-a="voir" aria-label="En savoir plus">i</button>`;
@@ -256,15 +259,14 @@ const compare = () => `<div class="cmp" role="table" aria-label="Comparer les of
 const glisseOffre = (f) => { const i = f.scrollLeft > (f.scrollWidth - f.clientWidth) / 2 ? 1 : 0, e = f.closest(".ecran"); if (i === offre) return; offre = i; $$(".ofr", f).forEach((b, j) => b.setAttribute("aria-checked", j === i)); e.dataset.o = i; $(".achat .gros", e).textContent = `Choisir ${OFFRES[i].n}`; };
 // --- écrans
 Object.assign(ECRANS, {
-  reglages: () => `<div class="ecran"><h1 class="vhid">Réglages</h1><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b>${pastille("moi")}<br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`, rg("users", "Mes identités", IDS.length, "identites"))}${gr(rg("etincelle", "Avantages", confortOn ? OFFRES[offre].n : "Confort et Premium", "@confort"))}
-    ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrouillage", OPT.delai[2][OPT.delai[3]], "@verrou"), rg("user-sound", "Ma voix", voixDefaut === "Normale" ? "Non modifiée" : `Changée : ${voixDefaut}`, premium() ? "voix" : "@confort"))}
+  reglages: () => page("Paramètres", `${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b>${pastille("moi")}<br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`, rg("users", "Mes identités", IDS.length, "identites"))}${gr(rg("etincelle", "Avantages", confortOn ? OFFRES[offre].n : "Confort et Premium", "@confort"))}
+    ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrouillage", OPT.delai[2][OPT.delai[3]], "@verrou"), inter("moments", `Moments<small>${momentsOn ? "Affichés" : "Masqués"}</small>`, "momentsoui", momentsOn), rg("user-sound", "Ma voix", voixDefaut === "Normale" ? "Non modifiée" : `Changée : ${voixDefaut}`, premium() ? "voix" : "@confort"))}
     ${section("Apparence", inter("sun", `Thème automatique<small>${themeFixe ? "Je choisis clair ou nuit" : "Clair ou nuit, comme le téléphone"}</small>`, "themeauto", !themeFixe) + (themeFixe ? inter("moon", `Thème nuit<small>${nuitOn() ? "Fond sombre" : "Fond clair"}</small>`, "themenuit", nuitOn()) : ""), rg("palette", "Couleurs", THEMES[themeApp].n, "@apparence"))}
-    ${section("Compte", rg("user-circle-plus", "Mes données", "", "mesdonnees"), rg("info", "À propos", "", "@apropos"), rg("sign-out", "Se déconnecter", "", "deconnecte"))}
-    <button class="signe" data-va="ouverture" aria-label="Revoir l'ouverture">${LOGO}Shhgone 1.0</button></div></div></div>`,
+    ${section("Compte", rg("user-circle-plus", "Mes données", "", "mesdonnees"), rg("info", "Aide", "", "@aide"), rg("sign-out", "Se déconnecter", "", "deconnecte"))}
+    <button class="signe" data-va="ouverture" aria-label="Revoir l'ouverture">${LOGO}Shhgone 1.0</button>`, "discussions"),
   // Une fois l'offre prise : plus aucun prix, ce qu'elle permet, et comment l'arrêter.
   confort: () => { if (confortOn) { const o = OFFRES[offre], p = premium(), fin = confortFin || offreSuite !== null; return page("Avantages", `<div class="ofh2 o${offre} ${confortFin ? "fin" : ""}">${LOGO}<span><b>${o.n}</b><small>${fin ? "Fin le" : "Renouvelé le"} 25 janvier</small></span>${confortFin ? `<button data-a="confortreprend">Reprendre</button>` : ""}</div><div class="perso">${perso()}</div>${gr(...MONCONFORT.filter(([, , , a]) => p || a !== "voixconfort").map(([i, t, s, a]) => rg(i, t, a === "identites" ? p ? "Deux profils, une jetable" : "Deux profils" : a === "@apparence" && p ? "Tous, et les siens" : s, a)))}${gr(offreSuite === null ? rg("arrows-clockwise", `Passer à ${OFFRES[1 - offre].n}`, "", "autreoffre") : rg("arrows-clockwise", `Garder ${o.n}`, "Confort commence le 25 janvier", "offregarde"), rg("scales", "Comparer les offres", "", "comparer"), confortFin ? rg("calendar-dots", "Après le 25 janvier", "", "confortapres") : rg("x-circle", `Arrêter ${o.n}`, "", "confortstop"))}`); }
     offre = 0; return page("Avantages", `<div class="offres" role="radiogroup" aria-label="Offre" onscroll="glisseOffre(this)">${OFFRES.map(carteOffre).join("")}</div><p class="ofpts" aria-hidden="true"><i></i><i></i></p><div class="achat">${gros("Choisir Confort", "confortoui")}<small>Sans engagement. Ce qui protège reste gratuit.</small></div>${compare()}`).replace('class="ecran"', 'class="ecran" data-o="0"'); },
-  apropos: () => page("À propos", `<div class="enteteb sigle"><span>${LOGO}</span><b>Shhgone</b><p>Version 1.0</p></div>` + gr(rg("info", "Conditions", "", "conditions"), rg("eye-slash", "Données visibles par le serveur", "", "voyons"), rg("export", "Open source", "", "codeouvert"), rg("file", "Licences", "", "licences"), `<a class="deuxl" href="mailto:contact@shhgone.com">${ic("chat-text")}<span>Nous écrire<small>contact@shhgone.com</small></span>${ic("caret-right")}</a>`)),
   ancienne: () => arret(`<canvas class="majs" aria-hidden="true"></canvas><span class="vers"><s>1.0</s>${ic("caret-right")}<em>1.1</em></span>`, "Mise à jour nécessaire", "Une faille est corrigée. Les messages sont gardés.", gros("Mettre à jour", "rienici"), [], "maj"),
   suspendu: () => arret(`<div class="qui4">${av("moi")}<i>${ic("prohibit")}</i></div><h2>${esc(nomMoi)}</h2><small>@${COMPTE.moi}</small>`, "Compte bloqué", "Plus aucun message ni appel.", gros("Contester", "contester") + gros("Utiliser un autre compte", "deconnecteoui", "vide2"), [["Motif", "Arnaque"], ["Décidé par", "Une personne de Shhgone"], ["Suppression", "31 janvier"]], "bloc4"),
   // Le site, réduit à une page de secours quand on n'a plus son téléphone.
@@ -516,8 +518,6 @@ const ACT = {
   partage(x) { const url = "https://" + $(".lienc span", x.el).textContent; navigator.share ? navigator.share({ url }).catch(() => {}) : navigator.clipboard?.writeText(url).then(() => x.dit("Lien copié"), () => {}); },
   scanner(x) { x.feuille(`<h2>Scanner</h2><div class="viseur">${ic("scan")}</div>`); },
   // nouvelle discussion et groupe
-  nvdisc(x) { x.feuille(`<h2>Nouvelle discussion</h2>${liste(CONTACTS.filter((k) => !partis.has(k) && !caches.has(k)), "ouvre")}`); },
-  nvappel(x) { x.feuille(`<h2>Nouvel appel</h2>${liste(CONTACTS.filter((k) => !partis.has(k) && !caches.has(k)), "appelle")}`); },
   ouvre(x, b) { x.va("conversation", { qui: b.dataset.k }); }, appelle(x, b) { x.va("appel", { qui: b.dataset.k }); },
   nvgroupe(x) { x.canal = 0; OPT.vie[3] = 0; SW.sanstrace[2] = false; x.va("nvgroupe"); },
   nvcanal(x) { x.canal = 1; OPT.vie[3] = 0; SW.sanstrace[2] = true; x.va("nvgroupe"); },
@@ -551,7 +551,7 @@ const ACT = {
   entreedem(x) { x.feuille(`<div class="dessinf">${x.inviteP ? duo2("hourglass-medium") : duo2("check-circle")}<p><b>${x.inviteP ? "Trop de demandes pour l'instant" : "Demande envoyée"}</b>${x.inviteP ? "Réessayez plus tard." : "Un administrateur doit l'accepter."}</p></div>${gros("OK", "ferme")}`); },
   membre(x, b) {
     const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k), ami = CONTACTS.includes(k) || PROCHES.has(k); x.membre = k;
-    x.feuille(`${hautFiche(k, { coin: "", actes: ami ? joindre(k) : [["plus", "Ajouter", `data-a="ajouter" data-k="${k}"`], ["chat-circle-dots!", "Message", `data-a="ouvre" data-k="${k}"`]] })}${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Retirer du ${g.canal ? "canal" : "groupe"}</button>` : ""}<button class="ligne d" data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${SIGNALES.has(k) ? "Déjà signalé" : "Signaler"}</button>`);
+    x.feuille(`${hautFiche(k, { coin: "", actes: ami ? joindre(k) : [["plus", "Ajouter", `data-a="ajouter" data-k="${k}"`], ["chat-circle-dots", "Message", `data-a="ouvre" data-k="${k}"`]] })}${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Retirer du ${g.canal ? "canal" : "groupe"}</button>` : ""}${gesteRouge(k, "vubloque")}`);
   },
   admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; poseSys(x, evt("star", NOMS[x.membre], a ? "N'est plus administrateur" : "Nommé administrateur", { k: x.membre })); x.ferme(); relit(x); },
   retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); poseSys(x, evt("sign-out", NOMS[x.membre], `Retiré du ${g.canal ? "canal" : "groupe"}`, { k: x.membre })); x.ferme(); relit(x); },
@@ -683,7 +683,7 @@ const ACT = {
   essaicam(x) { x.va("appel", { qui: "lina" }); setTimeout(() => x.nom === "appel" && x.sacamera(), 1500); },
   essaidemande(x) { x.va("discussions"); setTimeout(() => arriveDemande(x, ["leo_v", "Léo", "Salut, c'est Léo du bureau"]), 900); },
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
-  favori(x, b) { const k = b.dataset.k; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
+  favori(x, b) { const k = b.dataset.k; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if ($(".feuille .favoris", x.el)) { $(".favoris", x.el).remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
   reduire(x) { x.reduit = true; x.va("conversation"); },
   laissevocal(x) {
     const t = $(".touches", x.el), p = $(".chrono", x.el), t0 = Date.now(), m = () => { const s = Math.floor((Date.now() - t0) / 1000); p.innerHTML = `<i class="rouge"></i>Répondeur <time>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</time>`; };
@@ -813,7 +813,7 @@ const ACT = {
   licences: (x) => x.feuille(`<h2>Licences</h2><dl><dt>Écritures</dt><dd>Onest, Figtree, Outfit, Nunito, Atkinson Hyperlegible : OFL 1.1</dd><dt>Icônes</dt><dd>Phosphor : MIT</dd><dt>Chiffrement</dt><dd>OpenMLS : MIT. RustCrypto : MIT ou Apache 2.0. hpke-rs : MPL 2.0. blind-rsa-signatures : MIT</dd></dl>`),
   demandenotif: (x) => x.feuille(`<h2>Être prévenu d'un message ?</h2><p class="aide">L'écran affiche le nom, jamais le message. Ce choix est modifiable.</p><div class="deux"><button data-a="ferme">Plus tard</button><button class="p" data-a="ferme">Activer</button></div>`),
   microrefuse: (x) => x.feuille(`<h2>Shhgone n'a pas le micro</h2><p class="aide">À autoriser dans les réglages du téléphone, pour parler ou appeler.</p>${gros("Ouvrir les réglages", "ferme")}`),
-  contester: (x) => x.feuille(`<h2>Contester</h2><div class="courrier"><p><span>À</span>contact@shhgone.com</p><p><span>Objet</span><b>Blocage B-4F2K9</b></p><p class="corps">Bonjour,<br>Je conteste ce blocage, car…</p></div><p class="aide">Le numéro ouvre directement ce dossier chez nous. Une personne le relit.</p><a class="gros" href="mailto:contact@shhgone.com?subject=Blocage%20B-4F2K9&body=Bonjour%2C%0D%0AJe%20conteste%20ce%20blocage%2C%20car%20">${ic("chat-text")}Écrire l'e-mail</a>`), rienici: (x) => x.dit("Ouverture du magasin d'apps"),
+  contester: (x) => ACT.contacter(x, "Blocage B-4F2K9"), rienici: (x) => x.dit("Ouverture du magasin d'apps"),
   essaivide(x) { videTout = !videTout; x.va("discussions"); }, essaihors(x) { horsLigne = !horsLigne; maille = false; if (!horsLigne) for (const nb of x.retard.keys()) x.relance(nb, 0); x.va("discussions"); }, essaimaille(x) { maille = !maille; horsLigne = false; x.va("discussions"); },
   essaiecran(x) { x.va("conversation", { qui: "lina" }); x.ecran = true; ACT.photo(x); },
   infomaille(x) { x.feuille(`<h2>Sans réseau</h2>${dits([["broadcast", "De téléphone en téléphone,", "sans que les relais puissent lire"], ["map-pin", "Passent :", "texte, position, « Je vais bien » ; à portée, vocal court et photo"], ["clock", "Attendent le réseau :", "appels, documents, vidéos, nouveaux contacts"]], "")}`); },
@@ -849,8 +849,8 @@ const SAISIE = {
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
   // Contacts aussitôt ; un nom de compte entier après une pause : le serveur ne répond qu'au nom exact.
   contact: (x, i) => {
-    const n = i.value.trim().replace(/^@/, ""), q = sobre(n), l = mesContacts(q), r = $(".resul", x.el), pose = (h) => { r.innerHTML = h; }; clearTimeout(x.cherche); $(".liste", x.el).innerHTML = l;
-    i.closest(".nappe").classList.toggle("trouve", !!q); if (!q || CONTACTS.some((k) => memeNom(compte(k)) === memeNom(n))) return pose("");
+    const n = i.value.trim().replace(/^@/, ""), q = sobre(n), z = i.closest(".feuille"), l = mesContacts(q), r = $(".resul", z), pose = (h) => { r.innerHTML = h; }; clearTimeout(x.cherche); $(".liste", z).innerHTML = l; $(".horsq0", z).hidden = !!q;
+    if (!q || CONTACTS.some((k) => memeNom(compte(k)) === memeNom(n))) return pose("");
     if (n.length < 3 || /\W/.test(n)) return pose(l ? "" : `<p class="cherchn">${n.length < 3 ? "3 caractères au moins" : "Lettres sans accent, chiffres et _"}</p>`);
     pose(`<p class="cherchn attend" role="status"><i class="trois"><s></s><s></s><s></s></i>@${esc(n)}</p>`);
     x.cherche = setTimeout(() => {

@@ -1,0 +1,79 @@
+/* En-tête des quatre onglets. */
+.hp{position:relative;z-index:6;display:flex;align-items:center;gap:11px;flex:none;height:46px;margin:max(12px,calc(var(--sat) + 6px)) 16px 0}
+.hp h1{flex:1;min-width:0;margin:0;font-size:27px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.moic{position:relative;flex:none;width:44px;height:44px;border-radius:50%}.app .moic .idav{width:38px;height:38px;margin:3px}.app .moic .idav::before{inset:-3px;border-width:2px;border-radius:50%}.app .moic .av{--t:38px;font-size:16px;border-radius:50%}
+.app .moic .nb{position:absolute;right:-6px;top:-4px;min-width:18px;height:18px;padding:0 5px;border:0;border-radius:9px;background:var(--action);color:var(--sur);font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 1.5px var(--fond)}
+.vp{display:flex;align-items:center;flex:none;max-width:100%;height:46px;padding:3px;border-radius:23px;background:var(--gl);box-shadow:var(--reflet),var(--portee);-webkit-backdrop-filter:var(--flou);backdrop-filter:var(--flou)}
+.app.app.app .vp .cherche.cherche.cherche{display:flex;align-items:center;gap:9px;flex:1 1 42px;min-width:0;height:40px;margin:0;padding:0 9.5px;border-radius:20px;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;cursor:pointer}
+.app .vp .cherche .ic{flex:none;width:23px;height:23px;color:var(--encre)}.app .vp .cherche input{flex:1;width:0;min-width:0;padding:0;opacity:0;font-size:16.5px}
+.app .vp>button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:42px;height:40px;padding:0 9px;border-radius:20px;background:none!important;color:var(--encre);box-shadow:none!important}.app .vp>button .ic{width:23px;height:23px}.app .vp>.fincherche{display:none}
+.app.app .vp .dnb.dnb,.app .vp .nbn{position:static;min-width:17px;height:17px;padding:0 4px;border-radius:9px;font-size:10.5px;line-height:17px;box-shadow:none}
+.hp:has(.cherche :is(input:focus,input:not(:placeholder-shown))){gap:0}.hp:has(.cherche :is(input:focus,input:not(:placeholder-shown)))>:is(.moic,h1){flex:0 0 0;width:0;overflow:hidden;opacity:0;visibility:hidden}.hp:has(.cherche :is(input:focus,input:not(:placeholder-shown))) .vp{flex:1}
+.app .hp:has(.cherche :is(input:focus,input:not(:placeholder-shown))) .vp :is(input){opacity:1}.app .hp:has(.cherche :is(input:focus,input:not(:placeholder-shown))) .vp>button{display:none}.app .hp:has(.cherche :is(input:focus,input:not(:placeholder-shown))) .vp>.fincherche{display:flex}
+@media(prefers-reduced-motion:no-preference){.hp>*,.vp input{transition:opacity var(--t2),flex-grow var(--t3) var(--vite)}}
+.tridisc :is(.hp,.demr){opacity:.35;pointer-events:none}
+
+/* Filtres sous l'en-tête. */
+.app.app.app .ecran .filtres.fl.fl{display:flex;gap:8px;margin:14px 16px 0!important;padding:0;overflow-x:auto;scrollbar-width:none}.app.app.app .filtres.fl.fl>button{flex:none;display:flex;align-items:center;gap:6px;height:36px;padding:0 15px;border-radius:18px;font-size:14.5px}
+.app.app .filtres.fl .nbf.nbf{position:static;min-width:17px;height:17px;padding:0 4px;border-radius:9px;font-size:10.5px}
+.app[data-ecran=famille]:has(.onglets) .ecran>.hp+.nappe .fl{margin-inline:0!important}
+/* Catégories : le nombre sur le coin, l'icône au centre, un rond pour « toutes ». */
+.app.app.app[data-ecran=discussions] .barref.barref.barref.barref{margin:10px 0 0 16px}
+.app.app.app[data-ecran=discussions] .barref.barref.barref .filtres.filtres.filtres.filtres{gap:11px;margin:0;padding:7px 12px 5px 4px;overflow-x:auto;-webkit-mask:none;mask:none}
+.app.app.app[data-ecran=discussions] .barref.barref.barref .filtres.filtres .cat.cat{position:relative;flex:none;width:40px;max-width:none;height:34px;margin:0;padding:0;justify-content:center;border-radius:17px}
+.app.app.app[data-ecran=discussions] .barref.barref.barref .filtres.filtres .cat.cat[aria-selected=true]{width:auto;padding:0 13px}.app .barref .cat>span{display:inline}
+.app.app .barref.barref .filtres .cat>.ic{width:20px;height:20px;margin:0}
+.app.app.app .barref.barref .filtres.filtres .cat>.nbf.nbf.nbf{position:absolute;right:-6px;top:-6px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;font-size:10.5px;box-shadow:0 0 0 1.5px var(--fond)}
+.app.app.app[data-ecran=discussions] .barref.barref.barref .filtres.filtres>.tousc.tousc.tousc{flex:none;display:grid;place-items:center;width:34px;min-width:34px;height:34px;margin:0;padding:0;border-radius:50%;color:var(--gris)}
+.app.app.app[data-ecran=discussions] .barref.barref.barref .filtres.filtres>.tousc.tousc[role=tab][aria-selected=true]{background:var(--action)!important;color:var(--sur)!important;box-shadow:none!important}.app.app .barref.barref .tousc .ic{width:19px;height:19px}.app.app .barref .bordf.bordf{display:none}
+
+/* Demandes : une ligne, seulement s'il y en a. */
+.app .demr{display:flex;align-items:center;gap:10px;width:calc(100% - 32px);height:50px;margin:8px 16px 0;padding:0 14px 0 9px;border-radius:25px;background:color-mix(in srgb,var(--action) 10%,var(--carte));font-size:15px;text-align:left}.demr>span{display:flex}.app .demr .av{--t:32px;border-radius:50%;font-size:13px;box-shadow:0 0 0 2px var(--carte)}.demr .av+.av{margin-left:-9px}.demr b{flex:1;font-weight:600}.app .demr .ic{width:16px;height:16px;color:var(--gris)}.app .feuille .demr{width:100%;margin:12px 0 0}
+.app[data-ecran=discussions] .demr+.defile{padding-top:8px!important}
+
+/* Barre du bas : une pastille, quatre onglets. */
+.app.app .onglets.onglets{left:21px;right:21px;bottom:max(18px,var(--sab));height:62px;padding:4px;border-radius:31px}.onglets.onglets::before{content:none}
+.app.app .onglets.onglets button{align-content:center;height:54px;padding:0;gap:1px;border-radius:27px;font-size:10.5px;font-weight:600}.app.app .onglets button .ic{width:27px;height:27px}
+.app.app .onglets .goutte{left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/var(--n));transform:translateX(calc(var(--k,0)*100%));border-radius:27px}
+.app.app .onglets button>.nb.nb{translate:20px -8px}.app.app .onglets button>.nb.pt{min-width:9px;width:9px;height:9px;padding:0;background:var(--action)}
+.app.app .plus.plus{right:21px;bottom:calc(74px + max(18px,var(--sab)))}
+
+/* Menu du compte. */
+.app.app .mcpt.menu.mapp{display:grid;grid-template-columns:1fr;left:16px;top:calc(max(12px,calc(var(--sat) + 6px)) + 52px);width:max-content;min-width:250px;max-width:calc(100% - 32px);transform-origin:22px 0}
+.app.app .mcpt.mapp.mapp>button{width:100%;min-height:50px;padding:5px 14px 5px 12px;gap:13px;font-size:16.5px;font-weight:500}.app.app .mcpt.mapp>button:last-child:nth-child(odd){grid-column:auto}.mcpt>button>span:nth-child(2){flex:1;text-align:left}.app .mcpt>button>.ic{width:24px;height:24px}.app .mcpt>button>.ic:last-child:not(:nth-child(1)){width:19px;height:19px;color:var(--action)}
+.app .mcpt .idav{width:30px;height:30px;margin:0 2px 0 0;flex:none}.app .mcpt .idav::before{inset:-3px;border-width:2px;border-radius:50%}.app .mcpt .av{--t:30px;font-size:13px;border-radius:50%}.app .mcpt .nb{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--ci);color:#fff;font-size:11.5px;font-weight:700;display:grid;place-items:center}.mcpt hr{width:calc(100% - 20px);height:1px;margin:5px 10px;border:0;background:var(--trait)}
+
+/* Quatre gestes ronds, dans une fiche ou une feuille. */
+.ronds4{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;width:100%;margin:16px 0 4px}.ronds4:has(>:only-child){width:110px;margin-inline:auto}.app .ronds4>button{display:grid;justify-items:center;gap:6px;padding:0;background:none;font-size:13px;font-weight:550;color:var(--encre)}.ronds4 i{display:grid;place-items:center;width:100%;max-width:72px;height:48px;border-radius:24px;background:var(--carte);color:var(--encre);transition:background var(--t2),scale var(--t2) var(--vite)}.app .ronds4 .ic{width:24px;height:24px}.ronds4 button:active i{scale:.94}.ronds4 [aria-checked=true] i{background:var(--action);color:var(--sur)}
+.app .ecran .ficha .ronds4 i{background:var(--creux)}
+
+/* Réglages et fiches : icônes de la couleur du texte, sans fond. */
+.app.app.app .gr.gr>*>.ic.ic:first-child{width:25px;height:25px;padding:0;margin:0 3px;border-radius:0;background:none!important;color:var(--encre)!important}
+.app.app .gr.rouge>button,.app.app.app .gr.rouge.rouge>button>.ic.ic:first-child{color:var(--danger)!important}
+.app.app .ecran .defile>.gr,.app.app .feuille>.gr{border-radius:26px}
+.app.app[data-ecran=reglages] .defile{padding-top:6px}.versa{margin:18px 0;text-align:center;font-size:14px;color:var(--gris)}
+
+/* Feuilles « + ». */
+.app .feuille>.cherche{height:46px;margin:0;border-radius:23px;background:var(--carte)}.app .feuille .horsq0 .favoris{margin:14px 0 0}.app .feuille .horsq0 .titreg{margin:0 2px 6px}
+.app .feuille>.liste{margin-top:12px;border-radius:26px;background:var(--carte);overflow:hidden}.app .feuille>.liste:empty{display:none}.app.app .feuille>:is(.liste,.resul) .li.li{width:100%;min-height:64px;margin:0;padding:8px 14px;border-radius:0;background:none;box-shadow:none}.app .feuille>.liste .li+.li{border-top:1px solid var(--trait)}.app .feuille>.liste .av{--t:46px}.app .feuille>.liste .rond{flex:none;width:42px;height:42px;margin-left:4px;background:var(--creux);color:var(--action)}.app .feuille>.liste .rond .ic{width:22px;height:22px}
+
+/* Page Moments. */
+.app[data-ecran=moments] .nappe>.defile{padding:6px 0 130px}.app.app .moments>div{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:12px 21px;overflow:visible}.app.app .moments button{width:100%;height:220px;margin:0}
+.app .moments button>span:last-of-type{left:14px;right:14px;bottom:12px;text-align:left;font-size:16px}.moments em{position:absolute;z-index:1;right:13px;bottom:13px;display:flex;align-items:center;gap:4px;font-style:normal;font-size:13px;font-weight:600}.app .moments em .ic{width:16px;height:16px}
+.app .moments .vide{display:grid;place-items:center;align-content:center;gap:10px;background:var(--carte)}.app.app .moments .vide :is(i,span){position:static;translate:none;text-align:center}.app .moments .vide i{width:58px;height:58px}.app .moments .vide .ic{width:28px;height:28px}
+.app .dejavu .finm.finm{display:none}.app .moments .dejavu::before{content:none!important}
+.app .moment>.vite{left:50%;right:auto;top:calc(var(--haut) + 74px);translate:-50% 0;padding:7px 15px;border-radius:17px;background:#0009;font-style:normal;font-size:15px;font-weight:700;opacity:0;transition:opacity var(--t1);pointer-events:none}.envite>.vite{opacity:1}.app .moment footer .vupar.vupar{gap:7px}
+.app .moment{border-radius:inherit}
+
+/* Nous contacter. */
+.app .motifsc{display:flex;gap:8px;margin:0 -4px 12px;padding:2px 4px;overflow-x:auto;scrollbar-width:none}.app .motifsc button{flex:none;height:38px;padding:0 15px;border-radius:19px;background:var(--carte);font-size:14.5px;font-weight:550}.app .motifsc [aria-checked=true]{background:var(--action);color:var(--sur)}
+.app .motlibre{display:block;width:100%;height:132px;margin:0 0 12px;padding:14px 16px;border:0;border-radius:24px;background:var(--carte);color:var(--encre);font:inherit;font-size:16.5px;resize:none;outline:0}.dossierc{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:12px 16px;border-radius:24px;background:var(--carte);font-weight:600}.app .dossierc .ic{width:21px;height:21px}
+.journal{margin:12px 0 14px;padding:14px 16px;border-radius:22px;background:var(--carte);font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap}
+.app .feuille .gr+.gros{margin-top:14px}
+@media(max-width:350px){.hp h1{font-size:23px}.hp{gap:9px}.app.app.app[data-ecran=discussions] .barref.barref.barref .filtres.filtres.filtres.filtres{gap:9px}.app.app .moments button{height:180px}.app .ronds4>button{font-size:12px}}
+@media(prefers-reduced-transparency:reduce){.vp{background:var(--carte);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.app .ecran>.tete h1{font-size:27px;font-weight:700;letter-spacing:-.02em}
+.app.app.app[data-ecran=famille]:has(.onglets) .ecran .filtres.fl.fl{margin:8px 0 14px!important;padding:0 16px}
+.app.app .feuille>.liste{min-height:0;padding:0}.app .feuille .horsq0 .favoris>div{padding:0;margin:0}.app .demr .av .av{--t:20px}
+.voile.clair.clair{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+@media(max-width:350px){.app .vp>button{min-width:38px;padding:0 6px}.app.app.app .vp .cherche.cherche.cherche{flex-basis:38px;padding:0 7.5px}.hp h1{font-size:20px}}
