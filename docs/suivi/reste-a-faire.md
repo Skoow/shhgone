@@ -38,7 +38,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Tout fermer** (D42-267) : fait sur le serveur, le site, le panneau et le moteur (`maintenance.rs`). App : l'écran de maintenance.
 - **Mes listes, retouche des prises, carte par groupes** (D42-268) : maquette faite. Catégories : faites dans le moteur (D42-281). App : les montrer. Reste : carte par groupes après les groupes ; retouche avec l'interface.
 - **Appareil photo, enregistrement d'appel, Moments** (D42-269) : maquette faite. Moteur : demande et accord d'enregistrement signés dans l'appel, Moments comme un envoi à plusieurs. Idées à trancher : `2026-12-31-propositions.md`.
-- **Moments publics** (D42-292) : serveur et panneau faits, fermés (`SHH_MOMENTS_PUBLICS`). Reste (conception `2026-12-31-moments-publics-design.md` §9) : moteur,
+- **Moments publics** (D42-292) : serveur, panneau et moteur faits, fermés (`SHH_MOMENTS_PUBLICS`). Reste (conception `2026-12-31-moments-publics-design.md` §9) : pont,
   « Vu par », durées des offres, écrans, filtre demandé par Apple et Google, conservation et autorités avec l'avocat, registre et analyse d'impact.
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
 - **Deux offres** (D42-280) : Confort 3,50 €, Premium 5,50 € ; contenu de Premium montré au propriétaire, à valider.

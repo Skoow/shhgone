@@ -143,36 +143,40 @@ impl Fichier<'_> {
 /// Clé du fichier reçu, lue dans son dernier segment. `palier` et `taille` : ceux du message, que
 /// le manifeste doit confirmer.
 pub fn cle(r: &[u8; 32], palier: u32, taille: u64, dernier: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
+    let (lue, k) = manifeste(r, palier, dernier)?;
+    (lue == taille).then_some(k).ok_or(Error::PaquetCorrompu)
+}
+
+/// Taille et clé `k` d'un fichier reçu, lues dans son dernier segment.
+pub fn manifeste(r: &[u8; 32], palier: u32, dernier: &[u8]) -> Result<(u64, Zeroizing<[u8; 32]>)> {
     let n = segment_count(palier).checked_sub(1);
-    if n.and_then(|n| segment_size(palier, n)) != Some(dernier.len())
-        || bucket_for(taille) != Ok(palier)
-    {
+    if n.and_then(|n| segment_size(palier, n)) != Some(dernier.len()) {
         return Err(Error::PaquetCorrompu);
     }
     let mut m = Zeroizing::new(Vec::with_capacity(CHUNK));
     let iv = nonce(u64::from(palier) - 1, true);
     let fin = &dernier[dernier.len() - CHUNK_CT..];
     cle_manifeste(r).ouvrir(&iv, &entete(r)?, fin, &mut m)?;
-    lire_manifeste(&m, taille).ok_or(Error::PaquetCorrompu)
+    let lu = lire_manifeste(&m).filter(|(taille, _)| bucket_for(*taille) == Ok(palier));
+    lu.ok_or(Error::PaquetCorrompu)
 }
 
-/// Clé `k` du manifeste, s'il décrit bien ce fichier.
-fn lire_manifeste(m: &[u8], taille: u64) -> Option<Zeroizing<[u8; 32]>> {
+fn lire_manifeste(m: &[u8]) -> Option<(u64, Zeroizing<[u8; 32]>)> {
     let (corps, l) = m.split_last_chunk::<4>()?;
     let debut = corps.len().checked_sub(u32::from_be_bytes(*l) as usize)?;
     let mut v: Value = serde_json::from_slice(&corps[debut..]).ok()?;
-    let k = cle_lue(&v, taille);
+    let lu = taille_et_cle(&v);
     effacer(&mut v);
-    k
+    lu
 }
 
-fn cle_lue(v: &Value, taille: u64) -> Option<Zeroizing<[u8; 32]>> {
+fn taille_et_cle(v: &Value) -> Option<(u64, Zeroizing<[u8; 32]>)> {
     let [e] = &v["items"].as_array()?[..] else {
         return None;
     };
-    let juste = v["v"] == 2 && e["kind"] == "file" && e["offset"] == 0 && e["size"] == taille;
+    let juste = v["v"] == 2 && e["kind"] == "file" && e["offset"] == 0;
     let k = Zeroizing::new(unb64u(e["k"].as_str().filter(|_| juste)?).ok()?);
-    k[..].try_into().ok().map(Zeroizing::new)
+    Some((e["size"].as_u64()?, Zeroizing::new(k[..].try_into().ok()?)))
 }
 
 fn effacer(v: &mut Value) {

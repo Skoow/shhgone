@@ -11,7 +11,7 @@ use shhdrop_messagerie::annuaire::{self, Methode};
 use shhdrop_messagerie::app::{Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Candidat, Cle, Description, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Sorte, Telephone};
-use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
+use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat, moments};
 use shhdrop_messagerie::contrats::{Constat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions;
@@ -49,6 +49,7 @@ pub enum Rendu {
     Lien(Option<u64>),
     Relevees(Vec<DemandeRecue>),
     Identite(IdIdentite),
+    Moment(moments::Action),
     /// Nom du canal où mène un lien.
     Accueil(Result<String, String>),
 }
@@ -102,6 +103,10 @@ pub struct Tel {
     /// Segments qui passent encore avant que le réseau se taise ; jetons présentés avec eux.
     pub passent: Option<u32>,
     pub jetons_segments: BTreeSet<String>,
+    /// Segments qui passent avant celui qui arrive sans que sa réponse revienne.
+    pub perdue: Option<u32>,
+    /// Fichier d'un Moment qu'on publie, ou qu'on vient d'ouvrir.
+    pub moment: Vec<u8>,
     /// Photos d'un signalement, scellées ; réponses du serveur à leur envoi.
     pub photos: BTreeMap<Ik, Vec<Vec<u8>>>,
     pub photos_parties: Vec<Option<u16>>,
@@ -169,6 +174,8 @@ impl Tel {
             reveil: None,
             rendus: BTreeMap::new(),
             passent: None,
+            perdue: None,
+            moment: Vec::new(),
             jetons_segments: BTreeSet::new(),
             photos: BTreeMap::new(),
             photos_parties: Vec::new(),
@@ -615,6 +622,21 @@ impl Tel {
                 }
                 return None;
             }
+            Q::Moment(moments::Action::Piece { demande, quoi }) => {
+                let reponse = self.moment(srv, quoi);
+                C::Moment(moments::Evenement::Piece { demande, reponse })
+            }
+            Q::Moment(a) => {
+                use moments::Action as A;
+                let (A::Piece { demande, .. }
+                | A::Publie { demande, .. }
+                | A::Vus { demande, .. }
+                | A::Ouvert { demande, .. }
+                | A::Miens { demande, .. }
+                | A::Fait { demande, .. }) = &a;
+                self.finir(*demande, Rendu::Moment(a));
+                return None;
+            }
             Q::Demandee { demande, resultat } => {
                 self.finir(demande, dit(resultat.map(drop)));
                 return None;
@@ -822,6 +844,39 @@ impl Tel {
                 octets,
             } => self.segment(srv, "PUT", &chemin, jeton, Some(&octets)),
             Quoi::Recevoir { chemin, jeton, .. } => self.segment(srv, "GET", &chemin, jeton, None),
+        }
+    }
+
+    fn moment(&mut self, srv: &Serveur, quoi: Quoi) -> Reponse {
+        match quoi {
+            Quoi::Lire { de, a } => {
+                let o = self.moment.get(de as usize..a as usize);
+                Reponse::Lu(o.map(|o| Zeroizing::new(o.to_vec())))
+            }
+            Quoi::Ecrire { de, octets } => {
+                assert_eq!(self.moment.len() as u64, de, "segments dans l'ordre");
+                self.moment.extend_from_slice(&octets);
+                Reponse::Ecrit(true)
+            }
+            Quoi::Envoyer {
+                chemin,
+                jeton,
+                octets,
+            } => {
+                let r = self.segment(srv, "PUT", &chemin, jeton, Some(&octets));
+                match self.perdue.take() {
+                    Some(0) => Reponse::Http {
+                        statut: None,
+                        octets: Vec::new(),
+                    },
+                    n => {
+                        self.perdue = n.map(|n| n - 1);
+                        r
+                    }
+                }
+            }
+            Quoi::Recevoir { chemin, jeton, .. } => self.segment(srv, "GET", &chemin, jeton, None),
+            Quoi::LireOriginal { .. } | Quoi::Telecharger { .. } => unreachable!(),
         }
     }
 

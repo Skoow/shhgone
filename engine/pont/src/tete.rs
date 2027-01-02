@@ -2898,6 +2898,8 @@ impl Tete {
     fn contact(&mut self, a: contacts::Action) {
         use contacts::Action as Q;
         match a {
+            // Aucun écran ne les demande encore.
+            Q::Moment(_) => {}
             Q::Requete { requete, quoi } => {
                 let n = match self.a_part() {
                     None => self.lien.prendre().http(&quoi),

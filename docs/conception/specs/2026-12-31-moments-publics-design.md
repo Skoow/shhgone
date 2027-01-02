@@ -112,7 +112,30 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 
 `SHH_MOMENTS_PUBLICS` absent ou `0` : dossier non créé, routes inconnues (404), panneau muet. `1` exige `SHH_SIGNALEMENTS=1` et `SHH_FICHIERS=1`.
 
-Fait : un Moment signalé s'ouvre dans le panneau local, au geste « Montrer », une fois la signature de l'auteur vérifiée (D42-296). Reste : moteur (chiffrer, signer, vérifier ; la graine y est, vecteurs
-`engine/vectors/moment-public-v1.json`) ; « Vu par » (paquets scellés vers l'auteur, 500 au plus) ; durées des
-offres ; écrans ; filtre exigé par Apple et Google pour un contenu public, sans réponse ici puisque personne ne lit les images ; conservation et autorités avec l'avocat ;
+Fait : un Moment signalé s'ouvre dans le panneau local, au geste « Montrer », une fois la signature de l'auteur vérifiée (D42-296). Moteur fait (§10).
+
+Reste : pont et écrans ; « Vu par » (paquets scellés vers l'auteur, 500 au plus) ; durées des
+offres ; filtre exigé par Apple et Google pour un contenu public, sans réponse ici puisque personne ne lit les images ; conservation et autorités avec l'avocat ;
 registre des traitements et analyse d'impact.
+
+## 10. Le moteur
+
+`engine/messagerie/src/contacts/moments.rs` : publier, regarder, signaler, et les gestes de l'auteur, pour chaque identité. Signatures et fichier dans
+`engine/salon/src/moment.rs`.
+
+- **Publier** : l'auteur signe l'empreinte du fichier entier, qui est donc lu deux fois. La clé des morceaux et le bourrage se déduisent de la graine : un segment
+  rescellé rend les mêmes octets, et rien n'est gardé entre les deux lectures. Un fichier changé entre-temps est refusé par le serveur.
+- **Place** : les Moments d'une identité sont, pour les jetons d'espace, une conversation avec elle-même.
+- **Coupure** : la publication attend d'être reprise. Si seule la réponse du dernier segment manquait, la liste de l'auteur le dit. L'app arrêtée, c'est à refaire, et cela compte
+  dans les 10 du jour.
+- **Regarder** : un Moment mal signé, ou encore servi plus de 17 jours après sa signature, n'est pas montré. L'empreinte se vérifie à la fin : l'app garde le fichier caché
+  jusque-là.
+
+| Un serveur menteur | Ce qui l'arrête (essai `moments_publics`) |
+|---|---|
+| montre un Moment sous un autre nom, ou en change la date | signature de l'auteur |
+| ressort un Moment fini | 17 jours au plus ; **avant, rien** |
+| change un seul octet du fichier | empreinte signée |
+| cache un Moment, ou dit l'auteur absent | **rien** : l'auteur le voit, le lecteur non |
+
+**À l'app** : redessiner la photo ou la vidéo avant de la publier. Le moteur ne lit pas l'image ; un lieu laissé dans ses métadonnées serait public.

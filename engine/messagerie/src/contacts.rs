@@ -58,6 +58,7 @@ use std::collections::{BTreeMap, VecDeque};
 mod commun;
 mod demandes;
 mod depart;
+pub mod moments;
 mod verification;
 use commun::{Commun, Fini};
 pub use demandes::DemandeRecue;
@@ -643,6 +644,8 @@ pub enum Evenement {
         demande: u64,
         texte: Box<[u8; TAILLE_TEXTE_SCELLE]>,
     },
+    /// Moments publics.
+    Moment(moments::Evenement),
     /// Photos du profil en petit, toutes ; sans clé : la première identité (D42-253). Avant
     /// l'ouverture des conversations, puis à chaque changement.
     Vignettes(Vignettes),
@@ -849,6 +852,7 @@ pub enum Action {
         demande: u64,
         resultat: Result<(), Erreur>,
     },
+    Moment(moments::Action),
     /// Photos gardées pour le signalement de `ik` : les envoyer, puis les effacer, même sans réponse.
     /// `PUT /api/reports/photos/<0, 1, 2>`, `Authorization: Bearer jeton`, `application/octet-stream`, sur
     /// une connexion à part, sans session ni cookie. Sans jeton : les effacer.
@@ -913,14 +917,17 @@ enum Tache {
         demande: Vec<u8>,
     },
     Signaler(Signale),
+    /// Moments publics de `ik`.
+    Moments(Ik),
+    SignalerMoment(moments::IdMoment, Motif),
 }
 
 impl Tache {
     /// Jetons que la tâche dépense.
     fn sorte(&self) -> Sorte {
         match self {
-            Tache::Chercher { .. } | Tache::Suggerer(_) => Sorte::Recherche,
-            Tache::Signaler(_) => Sorte::Signalement,
+            Tache::Chercher { .. } | Tache::Suggerer(_) | Tache::Moments(_) => Sorte::Recherche,
+            Tache::Signaler(_) | Tache::SignalerMoment(..) => Sorte::Signalement,
             _ => Sorte::Demande,
         }
     }
@@ -945,6 +952,7 @@ struct Recherche {
 enum Issue {
     Trouve(Option<Resultat>),
     Suggestions(Vec<String>),
+    Moments(Vec<moments::MomentVu>),
     Jeton(Vec<u8>),
     Kp(Vec<u8>),
     /// Jeton d'envoi des photos.
@@ -1124,6 +1132,7 @@ struct Identite {
     limite: Option<Limite>,
     /// Lecture ou contestation du blocage : requête, demande, contestation.
     sur_limite: Option<(u64, u64, bool)>,
+    moments: moments::Etat,
     /// À envoyer ; joints à toute écriture de l'appareil.
     signalements: Vec<Signale>,
     /// Heure (monotone) du prochain envoi.
@@ -1258,6 +1267,20 @@ impl Contacts {
         self.echoir(cx, &mut actions);
         self.reprendre(cx, &mut actions);
         self.commun.sortir(cx, actions, &mut out);
+        while let Some((soi, n, r)) = self.commun.places.pop_front() {
+            let mut actions = Vec::new();
+            match self.ajoutees.iter().position(|x| x.soi == soi) {
+                Some(i) => self.avec(i, &mut actions, |moi, commun, out| {
+                    moi.place_rendue(commun, n, r, out)
+                }),
+                None if soi.is_none() => {
+                    let moi = &mut self.premiere;
+                    moi.place_rendue(&mut self.commun, n, r, &mut actions);
+                }
+                None => {}
+            }
+            self.commun.sortir(cx, actions, &mut out);
+        }
         out
     }
 
@@ -2092,6 +2115,7 @@ impl Identite {
             ecritures_conv: Vec::new(),
             limite: None,
             sur_limite: None,
+            moments: moments::Etat::default(),
         }
     }
 
@@ -2220,6 +2244,10 @@ impl Identite {
             Evenement::AppareilRange { ecriture, ok } => {
                 self.appareil_range(commun, cx, ecriture, ok, out)
             }
+            Evenement::Moment(e) => self.moment(commun, cx, e, out),
+            Evenement::Conversations(conversations::Evenement::Fichier {
+                demande, jetons, ..
+            }) if demande >= INTERNE => self.creer_moment(commun, demande, &jetons, out),
             Evenement::Conversations(mut e) => {
                 use conversations::Evenement as C;
                 let entree_signee = || {
@@ -2344,6 +2372,7 @@ impl Identite {
         self.id = None;
         self.rater(Erreur::Ferme, out);
         self.fermer_recherches(commun, cx, out);
+        self.fermer_moments(out);
         self.fermer_demandes(out);
         let file = self.mutations.iter_mut().map(|m| &mut m.1);
         for s in file.chain(self.ecriture.iter_mut().map(|e| &mut e.2)) {
@@ -2992,6 +3021,7 @@ impl Identite {
                 || self.lien_dit(cx, requete, r.as_ref(), out)
                 || self.reponse_demandes(commun, cx, requete, r.as_ref(), out)
                 || self.limite_repondue(cx, requete, r.as_ref(), out)
+                || self.moment_repondu(commun, cx, requete, r.as_ref(), out)
             {
                 return;
             }
@@ -3303,6 +3333,7 @@ impl Identite {
             let quoi = match &r.tache {
                 Tache::Chercher { pseudo, .. } => annuaire::rechercher(pseudo, &f),
                 Tache::Suggerer(debut) => annuaire::suggerer(debut, &f),
+                Tache::Moments(ik) => annuaire::lister_moments(ik, &f),
                 _ => return,
             };
             return self.attendre(commun, quoi, Attente::Requete, out);
@@ -3365,6 +3396,14 @@ impl Identite {
                 };
                 let quoi = ma_cle(commun, self.soi)
                     .map(|cle| annuaire::signaler(&s, &cle, commun.jour, &jeton));
+                match quoi {
+                    Ok(quoi) => self.attendre(commun, quoi, Attente::Requete, out),
+                    Err(e) => self.finir(commun, cx, Err(e), out),
+                }
+            }
+            Some(Tache::SignalerMoment(m, motif)) => {
+                let quoi = ma_cle(commun, self.soi)
+                    .map(|cle| annuaire::signaler_moment(&cle, commun.jour, m, *motif, &jeton));
                 match quoi {
                     Ok(quoi) => self.attendre(commun, quoi, Attente::Requete, out),
                     Err(e) => self.finir(commun, cx, Err(e), out),
@@ -3500,7 +3539,11 @@ impl Identite {
                     Tache::Signaler(_) => {
                         Issue::Signale(annuaire::lire_signale(r).map_err(Erreur::Annuaire)?)
                     }
-                    Tache::Depot { .. } => {
+                    Tache::Moments(ik) => {
+                        let l = annuaire::lire_moments(r, ik).map_err(Erreur::Annuaire)?;
+                        Issue::Moments(moments::vus(ik, l, cx.maintenant))
+                    }
+                    Tache::Depot { .. } | Tache::SignalerMoment(..) => {
                         annuaire::lire_rien(r).map_err(Erreur::Annuaire)?;
                         Issue::Rien
                     }
@@ -3576,6 +3619,17 @@ impl Identite {
             (Tache::Signaler(s), r) => {
                 let resultat = r.map(|i| photos(s, Some(i), out));
                 out.push(Action::Demandee { demande, resultat });
+            }
+            (Tache::Moments(_), r) => {
+                let resultat = r.map(|i| match i {
+                    Issue::Moments(l) => l,
+                    _ => Vec::new(),
+                });
+                out.push(Action::Moment(moments::Action::Vus { demande, resultat }));
+            }
+            (Tache::SignalerMoment(..), r) => {
+                let resultat = r.map(drop);
+                out.push(Action::Moment(moments::Action::Fait { demande, resultat }));
             }
             (Tache::Suggerer(_), r) => {
                 let resultat = r.map(|i| match i {

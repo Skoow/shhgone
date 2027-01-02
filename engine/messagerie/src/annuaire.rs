@@ -13,12 +13,14 @@
 //!   (`Reponse::date_ms`).
 //! - Un entier écrit avec une partie décimale (`5.0`) ou un exposant
 //!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
+use crate::contacts::moments::{EtatMoment, MomentVu, MonMoment};
 use crate::garde::Origine;
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_salon::{
-    CleIdentite, LienNeuf, Motif, TAILLE_TEXTE_SCELLE, signer_contestation, signer_limite,
-    signer_signalement,
+    CleIdentite, GesteMoment, LienNeuf, MomentSigne, Motif, SorteMoment, TAILLE_TEXTE_SCELLE,
+    signer_contestation, signer_geste_moment, signer_limite, signer_signalement,
+    signer_signalement_moment,
 };
 use zeroize::Zeroizing;
 
@@ -347,6 +349,76 @@ pub fn lire_signale(r: &Reponse) -> Resultat<Option<String>> {
     }
 }
 
+/// Moments publics de `ik`, dans une fenêtre de recherche ; [`lire_moments`].
+pub(crate) fn lister_moments(ik: &[u8; 32], fenetre: &[u8; 16]) -> Requete {
+    let corps = json!({ "fenetre": b64u(fenetre), "ik": b64u(ik) });
+    requete(Methode::Post, "moments/list".into(), false, Some(corps))
+}
+
+/// Publie `s`, avec ces jetons d'espace ; [`lire_place_moment`].
+pub(crate) fn publier_moment(cle: &CleIdentite, s: &MomentSigne, jetons: &[Vec<u8>]) -> Requete {
+    let geste = signer_geste_moment(cle, s.jour, GesteMoment::Publier, &s.m, &s.sig);
+    let corps = json!({
+        "ik": b64u(&cle.ik()),
+        "m": b64u(&s.m),
+        "sorte": s.sorte as u8,
+        "morceaux": s.morceaux,
+        "jour": s.jour,
+        "empreinte": b64u(&s.empreinte),
+        "sig": b64u(&s.sig),
+        "geste": b64u(&geste),
+        "jetons": liste(jetons),
+    });
+    requete(Methode::Post, "moments".into(), false, Some(corps))
+}
+
+/// Geste de l'auteur, hors publication ; `m` nul pour lister ([`lire_mes_moments`]), sinon [`lire_rien`].
+pub(crate) fn geste_moment(
+    cle: &CleIdentite,
+    jour: u32,
+    geste: GesteMoment,
+    m: &[u8; 16],
+    texte: &[u8],
+) -> Requete {
+    let mut corps = json!({
+        "ik": b64u(&cle.ik()),
+        "jour": jour,
+        "sig": b64u(&signer_geste_moment(cle, jour, geste, m, texte)),
+    });
+    if geste != GesteMoment::Lister {
+        corps["m"] = json!(b64u(m));
+    }
+    if !texte.is_empty() {
+        corps["texte"] = json!(b64u(texte));
+    }
+    let route = match geste {
+        GesteMoment::Lister => "moments/mine",
+        GesteMoment::Supprimer => "moments/delete",
+        GesteMoment::Contester => "moments/contest",
+        GesteMoment::Publier => "moments",
+    };
+    requete(Methode::Post, route.into(), false, Some(corps))
+}
+
+/// Signale le Moment `m` (jeton « signalement ») ; [`lire_rien`].
+pub(crate) fn signaler_moment(
+    cle: &CleIdentite,
+    jour: u32,
+    m: &[u8; 16],
+    motif: Motif,
+    jeton: &[u8],
+) -> Requete {
+    let corps = json!({
+        "jeton": b64u(jeton),
+        "m": b64u(m),
+        "auteur": b64u(&cle.ik()),
+        "jour": jour,
+        "motif": motif as u8,
+        "sig": b64u(&signer_signalement_moment(cle, jour, m, motif)),
+    });
+    requete(Methode::Post, "moments/report".into(), false, Some(corps))
+}
+
 /// Le dernier blocage de l'identité de `cle`, qui le prouve ; [`lire_limite`].
 pub fn limite(cle: &CleIdentite, jour: u32) -> Requete {
     let sig = signer_limite(cle, jour);
@@ -603,13 +675,84 @@ pub fn lire_limite(r: &Reponse) -> Resultat<Option<Limite>> {
             Some("banni") => EtatLimite::Banni,
             _ => return Err(INVALIDE),
         },
-        contestation: match mot("contestation") {
-            Some("") => Contestation::Aucune,
-            Some("attend") => Contestation::Attend,
-            Some("repondue") => Contestation::Repondue,
-            _ => return Err(INVALIDE),
-        },
+        contestation: contestation(o.get("contestation"))?,
     }))
+}
+
+/// Jeton d'envoi du Moment, ou combien de jetons d'espace il manque.
+pub(crate) fn lire_place_moment(r: &Reponse) -> Resultat<Result<String, u8>> {
+    let e = match objet(r) {
+        Ok(o) => return jeton_porteur(o.get("jeton")).map(Ok),
+        Err(e) => e,
+    };
+    if !matches!(&e, Erreur::Serveur { statut: 409, code } if code == "espace") {
+        return Err(e);
+    }
+    let v = serde_json::from_slice::<Value>(r.corps).map_err(|_| INVALIDE)?;
+    let n = v.get("manque").and_then(Value::as_u64);
+    let n = n.and_then(|n| u8::try_from(n).ok()).ok_or(INVALIDE)?;
+    Ok(Err(n))
+}
+
+/// Jeton `Authorization: Bearer` rendu par le serveur.
+fn jeton_porteur(v: Option<&Value>) -> Resultat<String> {
+    let s = v.and_then(Value::as_str).ok_or(INVALIDE)?;
+    let bon = !s.is_empty() && s.len() <= 512 && s.bytes().all(|c| c.is_ascii_graphic());
+    bon.then(|| s.to_owned()).ok_or(INVALIDE)
+}
+
+/// Moments que le serveur dit de `ik`, signatures non vérifiées.
+pub(crate) fn lire_moments(r: &Reponse, ik: &[u8; 32]) -> Resultat<Vec<MomentVu>> {
+    let o = objet(r)?;
+    let l = o.get("moments").and_then(Value::as_array).ok_or(INVALIDE)?;
+    let un = |v: &Value| {
+        let n = |k| entier(v.get(k));
+        let court = |k| u32::try_from(n(k)?).map_err(|_| INVALIDE);
+        Ok(MomentVu {
+            ik: *ik,
+            fin: n("fin")?,
+            signe: MomentSigne {
+                m: tab(v.get("m"))?,
+                sorte: SorteMoment::lire(n("sorte")?).ok_or(INVALIDE)?,
+                morceaux: court("morceaux")?,
+                jour: court("jour")?,
+                empreinte: tab(v.get("empreinte"))?,
+                sig: tab(v.get("sig"))?,
+            },
+            jeton: jeton_porteur(v.get("jeton"))?,
+        })
+    };
+    l.iter().map(un).collect()
+}
+
+pub(crate) fn lire_mes_moments(r: &Reponse) -> Resultat<Vec<MonMoment>> {
+    let o = objet(r)?;
+    let l = o.get("moments").and_then(Value::as_array).ok_or(INVALIDE)?;
+    let un = |v: &Value| {
+        let motif = entier(v.get("motif"))?;
+        Ok(MonMoment {
+            m: tab(v.get("m"))?,
+            etat: match v.get("etat").and_then(Value::as_str) {
+                Some("visible") => EtatMoment::Visible,
+                Some("masque") => EtatMoment::Masque,
+                Some("retire") => EtatMoment::Retire,
+                _ => return Err(INVALIDE),
+            },
+            motif: Motif::lire(motif),
+            contestation: contestation(v.get("contestation"))?,
+            fin: entier(v.get("fin"))?,
+        })
+    };
+    l.iter().map(un).collect()
+}
+
+fn contestation(v: Option<&Value>) -> Resultat<Contestation> {
+    match v.and_then(Value::as_str) {
+        Some("") => Ok(Contestation::Aucune),
+        Some("attend") => Ok(Contestation::Attend),
+        Some("repondue") => Ok(Contestation::Repondue),
+        _ => Err(INVALIDE),
+    }
 }
 
 /// Jours depuis 1970 d'une date `AAAA-MM-JJ` du calendrier grégorien (Howard Hinnant,

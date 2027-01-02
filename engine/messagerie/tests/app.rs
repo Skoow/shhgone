@@ -482,6 +482,7 @@ impl Tel {
             }
             C::Vignette { .. } => unreachable!("passée aux discussions"),
             C::Photos { .. } => unreachable!("aucune photo"),
+            C::Moment(_) => unreachable!("aucun Moment"),
             C::Trouve { demande, resultat } => {
                 self.trouves.insert(demande, resultat.expect("recherche"));
                 return None;

@@ -16,7 +16,6 @@ mod identite;
 mod lien_groupe;
 mod message;
 mod messages_conv;
-#[cfg(test)]
 mod moment;
 mod point;
 mod signalement;
@@ -85,6 +84,11 @@ pub use messages_conv::{
     Lecture, MessageConv, Nature, QUESTION_MAX, QuestionPosee, QuestionRecue, REPONSE_MAX,
     REPONSES_MAX, Sondage, TAILLE_CODE, TENTATIVES, VOTE_MAX_MS, code_valide, decoder_conv,
     encoder_conv, ouvrir_code, sceller_code,
+};
+pub use moment::{
+    ETIQUETTE_GESTE_MOMENT, ETIQUETTE_MOMENT, ETIQUETTE_SIGNALEMENT_MOMENT, EmpreinteMoment,
+    FichierMoment, GesteMoment, MomentSigne, SorteMoment, graine_moment, signer_geste_moment,
+    signer_signalement_moment,
 };
 pub use point::{
     MAX_MORCEAUX_POINT, TAILLE_POINT, ouvrir_point, ouvrir_point_groupe, sceller_point,

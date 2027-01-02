@@ -196,7 +196,8 @@ impl Serveur {
         let mut p = Command::new(&self.binaire);
         p.arg("serve").env_clear();
         if self.signalements {
-            p.env("SHH_SIGNALEMENTS", "1");
+            p.env("SHH_SIGNALEMENTS", "1")
+                .env("SHH_MOMENTS_PUBLICS", "1");
         }
         let mut p = p
             .env("SHH_DATA_DIR", &self.donnees)

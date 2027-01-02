@@ -563,6 +563,7 @@ impl App {
                 return None;
             }
             Action::De { id, action } => de(id, self.executer_ajout(srv, id, *action)?),
+            Action::Moment(_) => panic!("aucun Moment"),
             Action::Depart { .. } => panic!("la première identité ne part pas"),
             Action::CoffreRelu { demande, resultat } => {
                 assert!(self.relus.insert(demande, resultat).is_none());

@@ -1,10 +1,10 @@
 //! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé de l'annuaire,
 //! laissez-passer, espace en ligne, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
 //! jeton, note le numéro, et reçoit la fin ([`Fini`]) quand l'événement en cours est traité.
-use super::{Action, Ecriture, Erreur, Evenement, INVALIDE, Recue, Vignettes};
+use super::{Action, Ecriture, Erreur, Evenement, INTERNE, INVALIDE, Recue, Vignettes};
 use crate::annuaire::{self, Reponse as ReponseHttp, Requete, Sorte};
 use crate::coffres::{self, ErreurEcriture, IdIdentite, Jeu, Prive};
-use crate::conversations::{Action as A, Cx, Evenement as C};
+use crate::conversations::{self, Action as A, Cx, Evenement as C};
 use crate::espace::Espace;
 use crate::garde::Secret;
 use crate::passes::{Passes, Sortie};
@@ -96,6 +96,8 @@ pub(super) struct Commun {
     espace: Espace,
     /// Envois qui repartent, à traiter avant de rendre la main.
     pub repartis: Vec<Evenement>,
+    /// Places de Moments accordées ou refusées : identité, numéro.
+    pub places: VecDeque<(Option<IdIdentite>, u64, Result<(), conversations::Erreur>)>,
     /// Photo de chaque identité en petit, si l'app l'a dite.
     pub vignettes: Option<Vignettes>,
 }
@@ -109,6 +111,7 @@ impl Commun {
             passes: Passes::nouveau(hote.clone(), garde("passes").as_ref()),
             espace: Espace::nouveau(hote.clone(), garde("espace").as_ref()),
             repartis: Vec::new(),
+            places: VecDeque::new(),
             cle_serveur: None,
             jour: 0,
             maintenant: 0,
@@ -428,8 +431,10 @@ impl Commun {
         while let Some(quoi) = self.espace.avancer(self.numero + 1) {
             self.demander(quoi, out);
         }
-        let refus = self.espace.refus.drain(..);
-        out.extend(refus.map(|(soi, a)| vers_l_app(Sortie::Boites(soi, a))));
+        for (soi, a) in std::mem::take(&mut self.espace.refus) {
+            let a = self.sans_moment(soi, a);
+            out.extend(a.map(|a| vers_l_app(Sortie::Boites(soi, a))));
+        }
         if self.passes.a_garder || self.espace.a_garder || self.espace.a_ranger() {
             self.ranger(out);
         }
@@ -437,14 +442,33 @@ impl Commun {
 
     fn de_soi(&mut self, cx: &Cx, soi: Option<IdIdentite>, a: A) -> Option<A> {
         let a = self.espace.sortir(self.jour, soi, a)?;
+        let a = self.sans_moment(soi, a)?;
         self.passes.sortir(cx, soi, a)
+    }
+
+    /// Une place de Moment revient à l'identité, pas à l'app.
+    fn sans_moment(&mut self, soi: Option<IdIdentite>, a: A) -> Option<A> {
+        match a {
+            A::Fichier { demande, resultat } if demande >= INTERNE => {
+                self.places.push_back((soi, demande, resultat.map(drop)));
+                None
+            }
+            a => Some(a),
+        }
+    }
+
+    pub fn repartir(&mut self, soi: Option<IdIdentite>, e: C) {
+        self.repartis.push(de(soi, e));
     }
 
     pub fn jetons_ranges(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
         for (soi, x) in self.espace.rangee(ecriture, ok) {
             match x {
-                Ok(e) => self.repartis.push(de(soi, e)),
-                Err(a) => out.push(vers_l_app(Sortie::Boites(soi, a))),
+                Ok(e) => self.repartir(soi, e),
+                Err(a) => {
+                    let a = self.sans_moment(soi, a);
+                    out.extend(a.map(|a| vers_l_app(Sortie::Boites(soi, a))));
+                }
             }
         }
         let Some((_, a)) = &mut self.en_cours else {
