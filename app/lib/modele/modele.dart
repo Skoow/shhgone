@@ -936,7 +936,14 @@ class Moment {
   static const parJour = 10, filmMax = Duration(minutes: 3);
 
   /// Pourquoi un Moment public se signale ; les numéros sont ceux du serveur.
-  static const motifs = {4: 'Contenu sexuel', 1: 'Haine ou harcèlement', enfant: 'Danger pour un enfant', 6: 'Autre'};
+  static const motifs = {
+    4: 'Contenu sexuel',
+    7: 'Violence ou menaces',
+    1: 'Haine ou harcèlement',
+    enfant: 'Danger pour un enfant',
+    8: 'Photo de moi sans mon accord',
+    6: 'Autre',
+  };
   static const enfant = 5;
 
   final String id, legende;

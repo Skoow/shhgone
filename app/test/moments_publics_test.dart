@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shhgone/ecrans/signalement.dart' show LigneMotif;
 import 'package:shhgone/modele/modele.dart';
 
 import 'ecrans.dart';
@@ -47,6 +48,14 @@ void main() {
   testWidgets('signalé, le Moment d’un autre ne se montre plus ; trois par jour', (t) async {
     final s = await ouvre(t);
     await ecrans['momsignale']!(t);
+    expect(t.widgetList<LigneMotif>(find.byType(LigneMotif)).map((l) => l.motif), const [
+      'Contenu sexuel',
+      'Violence ou menaces',
+      'Haine ou harcèlement',
+      'Danger pour un enfant',
+      'Photo de moi sans mon accord',
+      'Autre',
+    ]);
     await touche(t, 'Autre');
     s.refuse = true;
     await touche(t, 'Signaler');

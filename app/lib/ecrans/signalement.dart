@@ -161,7 +161,9 @@ class LigneMotif extends StatelessWidget {
     onTap: onTap,
     child: Container(
       constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
+        spacing: 12,
         children: [
           Expanded(child: Text(motif, style: style(16, 500, Th.of(context).encre))),
           Rad(choisi),

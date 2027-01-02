@@ -42,7 +42,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   Dépend du serveur :
   - **Durée selon l'offre** (7 et 15 jours) : il donne 3 jours à tous. Il lui faut un droit anonyme qui dise l'offre sans dire le compte ; ni format ni route aujourd'hui.
   - **« Vu par »** : ni format ni route aujourd'hui. L'app ne peut rien montrer pour un Moment public.
-  - **Motifs** : la maquette en a six, dont « Violence ou menaces » et « Photo de moi sans mon accord », que le serveur ne connaît pas ; l'app montre les quatre autres.
   - **Contester** : la clé publique du propriétaire n'est pas encore dans l'app, comme pour tout signalement.
   Dépend du téléphone : appareil photo et vidéos, aucun code natif encore. D'ici là, un Moment s'écrit ou se dessine ; une vidéo reçue ne se montre pas.
 - **Photo ou vidéo choisie comme document** : si elle dit où elle a été prise, l'app demande « Envoyer sans le lieu » ou « Envoyer tel quel » (fait). Pour un autre fichier (PDF, Word), l'app ne cherche pas et

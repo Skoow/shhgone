@@ -194,6 +194,13 @@ void main() {
     expect(mien().contestation, Contestation.attend);
     expect(await a.contesteMoment(p.id, 'Encore.'), isFalse);
 
+    // Un motif propre aux Moments : il quitte l'écran de qui signale, et attend d'autres signalements.
+    expect(await b.signaleMoment(ia, q.id, 7), isTrue);
+    expect(b.momentsPublics(ia), isEmpty);
+    a.chercheMoments(ia);
+    await attend(() => a.mesMoments.length == 2, 'relus');
+    expect(a.mesMoments.firstWhere((m) => m.id == q.id).etat, EtatMoment.visible);
+
     expect(await a.effaceMoment(q.id), isTrue);
     expect(a.mesMoments.single.id, p.id);
 

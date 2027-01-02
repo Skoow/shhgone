@@ -1075,8 +1075,8 @@ final Map<String, Chemin> ecrans = {
   },
   'momenfant': (t) async {
     await ecrans['momsignale']!(t);
-    await touche(t, 'Danger pour un enfant');
-    await touche(t, 'Signaler');
+    await vers(t, find.bySemanticsLabel('Danger pour un enfant'));
+    await vers(t, find.bySemanticsLabel('Signaler'));
   },
   'appareil': (t) async {
     await discussion(t, 'Lina');
