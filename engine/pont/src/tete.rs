@@ -8,7 +8,7 @@ use crate::coffret::{Cle, Coffret, tirer};
 use crate::depart::{self, CONNEXIONS, DEPART, Depart, Pas};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
 use crate::pieces::{Joint, Piece};
-use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage};
+use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage, Sans};
 use crate::trame::{Recu, Secret, Sortie};
 use crate::vues::{self, Groupes};
 use serde_json::{Value, json};
@@ -208,6 +208,8 @@ pub struct Tete {
     depart: Option<Depart>,
     ancre: Option<Secret>,
     session_finie: bool,
+    /// Le serveur vient de dire que ce compte n'existe plus.
+    absent: bool,
     /// Dit par la dernière connexion.
     banni: Option<porte::Banni>,
     verrouille: bool,
@@ -386,6 +388,7 @@ impl Tete {
             depart: None,
             ancre: None,
             session_finie: false,
+            absent: false,
             banni: None,
             verrouille: false,
             partie: None,
@@ -1534,8 +1537,13 @@ impl Tete {
                 self.attente = Some(a);
                 self.rater(n, "code");
             }
-            Fini::Passee(n, Ok(Passage::Ici(k, b))) => {
-                self.banni = b;
+            Fini::Passee(n, Ok(Passage::Ici(k, sans))) => {
+                match sans {
+                    // Ce que le serveur a dit en dernier vaut encore.
+                    Sans::Reseau => {}
+                    Sans::Compte => (self.absent, self.banni) = (true, None),
+                    Sans::Banni(b) => (self.absent, self.banni) = (false, Some(b)),
+                }
                 let r = self.rouvrir(k);
                 self.rendre(n, r, |()| json!({}));
             }
@@ -1741,7 +1749,7 @@ impl Tete {
         self.k_compte = Some(x.k_compte);
         self.inscription = None;
         self.attente = None;
-        (self.session_finie, self.banni) = (false, None);
+        (self.session_finie, self.absent, self.banni) = (false, false, None);
         self.verrouille = false;
         self.garder_cle();
         if self.app.is_none() {
@@ -1989,7 +1997,8 @@ impl Tete {
         self.compte = None;
         (self.k_contenu, self.k_compte) = (None, None);
         (self.veille, self.joint, self.ancre) = (Veille::default(), false, None);
-        (self.verrouille, self.session_finie, self.banni) = (false, false, None);
+        (self.verrouille, self.session_finie) = (false, false);
+        (self.absent, self.banni) = (false, None);
         self.gardes.clear();
         self.a_verifier = None;
     }
@@ -2909,7 +2918,8 @@ impl Tete {
                 self.membres_voulus.as_ref(),
                 heure.unwrap_or(0),
             );
-            v["compte"]["seul"] = json!(self.session_finie);
+            v["compte"]["seul"] = json!(self.absent);
+            v["compte"]["session_finie"] = json!(self.session_finie);
             vues::bloquer(&mut v["compte"], &self.a_bloquer, heure.unwrap_or(0));
             v["demandes"] = (self.recues.iter())
                 .map(|d| vues::demande(d, &self.groupes))

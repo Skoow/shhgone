@@ -60,8 +60,16 @@ enum Moyen {
 pub enum Passage {
     Entre(Entre),
     Code(Attente),
-    /// Le serveur n'a plus ce compte, ou l'a banni : ce que ce téléphone garde se rouvre, sans lui (D42-303).
-    Ici(Cle, Option<Banni>),
+    /// Ce que ce téléphone garde se rouvre, sans le serveur (D42-303).
+    Ici(Cle, Sans),
+    Banni(Banni),
+}
+
+/// Pourquoi le compte s'ouvre sans le serveur.
+pub enum Sans {
+    Reseau,
+    /// Le serveur ne connaît plus sa passkey.
+    Compte,
     Banni(Banni),
 }
 
@@ -335,16 +343,16 @@ pub async fn par_passkey(l: Lien, r: Reglage, ici: Option<Gardee>) -> Resultat<P
     let c = l.http(compte::connecter()).await;
     if let (None, Some((h, passkey))) = (&c, &ici) {
         let k = deverrouiller(l, r, *h, passkey.clone()).await;
-        return k.map(|k| Passage::Ici(k, None));
+        return k.map(|k| Passage::Ici(k, Sans::Reseau));
     }
     let (e, cred) = connexion(&l, &r, c).await?;
     let ici = ici.and_then(|(h, (_, enveloppes))| compte::rouvrir(&h, &cred, &enveloppes));
     let moyen = Moyen::Passkey(cred);
     let banni = banni(&e, &moyen);
     match (compte::lire_entree(&e.lue()), ici, banni) {
-        (Err(_), Some(k), b @ Some(_)) => Ok(Passage::Ici(k, b)),
+        (Err(_), Some(k), Some(b)) => Ok(Passage::Ici(k, Sans::Banni(b))),
         (Err(Erreur::Serveur { code, .. }), Some(k), None) if code == "identifiants" => {
-            Ok(Passage::Ici(k, None))
+            Ok(Passage::Ici(k, Sans::Compte))
         }
         (Err(_), None, Some(b)) => Ok(Passage::Banni(b)),
         (e, ..) => passer(e.map_err(|e| mot(&e))?, moyen),

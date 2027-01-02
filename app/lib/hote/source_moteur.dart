@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart' hide Action;
 import '../commun/qr.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
-import '../modele/source.dart' show Fonction, Piece, Suite;
+import '../modele/source.dart' show Bannissement, Fonction, Piece, Suite;
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import 'appels.dart';
@@ -237,9 +237,8 @@ class SourceMoteur extends SansMoteur {
         ? null
         : (
             numero: b['numero']! as String,
-            motif: b['motif']! as int,
-            efface: DateTime.tryParse(b['efface'] as String? ?? ''),
-            compte: b['pseudo'] as String?,
+            motif: _motifs[(b['motif']! as int) - 1],
+            fin: DateTime.tryParse(b['efface'] as String? ?? ''),
           );
     if (_porte != Porte.ouverte) {
       // Rien du compte ne reste derrière la porte.
@@ -292,9 +291,22 @@ class SourceMoteur extends SansMoteur {
     if (_media != null) _lisAppels(_liste(v['appels']));
   }
 
-  /// Compte banni, dit par la dernière connexion : de quoi contester (D42-286). [efface] : jour de l'effacement, null
-  /// s'il est passé ; [motif] : de 1 à 10.
-  ({String numero, int motif, DateTime? efface, String? compte})? banni;
+  @override
+  Bannissement? banni;
+
+  /// Motif d'un bannissement, de 1 à 10 (conception du compte §21.10.1).
+  static const _motifs = [
+    'Terrorisme',
+    'Abus sexuels sur mineurs',
+    'Contenu sexuel non consenti',
+    'Violence ou menaces',
+    'Haine ou discrimination',
+    'Harcèlement',
+    'Piratage ou logiciel malveillant',
+    'Arnaque',
+    'Données personnelles exposées',
+    'Autre',
+  ];
 
   /// Demandes reçues, telles que le moteur les dit.
   var _recues = <Action>[];

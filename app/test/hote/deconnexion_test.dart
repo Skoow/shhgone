@@ -147,6 +147,7 @@ void main() {
     await attend(() => a.porte == Porte.ouverte && note(a) == 'Code du garage', 'rouverte');
     await Future<void>.delayed(const Duration(seconds: 3));
     expect((a.porte, note(a)), (Porte.ouverte, 'Code du garage'), reason: 'elle reste ouverte');
+    expect(a.sansCompte, isTrue, reason: 'le serveur a dit que ce compte n\'existe plus');
 
     // À chaque relance, un seul geste ; sans réseau aussi.
     for (final coupe in [false, true]) {
@@ -159,6 +160,7 @@ void main() {
       await attend(() => a.porte == Porte.ouverte && note(a) == 'Code du garage', 'rouverte');
       await Future<void>.delayed(const Duration(seconds: 3));
       expect((a.porte, tel.gestes - gestes), (Porte.ouverte, 1));
+      expect((a.sansCompte, a.banni), (!coupe, null), reason: 'sans réseau, le serveur n\'a rien dit');
     }
     await a.ferme();
   }, timeout: const Timeout(Duration(minutes: 2)));

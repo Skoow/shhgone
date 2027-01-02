@@ -30,8 +30,8 @@ void main() {
 
     void verifie(SourceMoteur s) {
       final x = s.banni!;
-      expect((x.numero, x.motif, x.compte), (numero, 6, 'alice_z'));
-      expect(x.efface!.difference(DateTime.now()).inDays, inInclusiveRange(5, 7));
+      expect((x.numero, x.motif, s.sansCompte), (numero, 'Harcèlement', false));
+      expect(x.fin!.difference(DateTime.now()).inDays, inInclusiveRange(5, 7));
     }
 
     expect(await b.entreAvecClef(cle), Connexion.refusee);
