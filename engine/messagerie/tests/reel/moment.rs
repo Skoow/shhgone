@@ -235,7 +235,7 @@ fn moment_qui_porte_un_lieu() {
     let refus = Err("Traces".to_owned());
     let (photo, video) = (
         include_bytes!("../../../../app/outils/essai.jpg"),
-        include_bytes!("../video-lieu.mp4"),
+        include_bytes!("../../../salon/tests/video-lieu.mp4"),
     );
     assert_eq!(m.publier(a, photo, SorteMoment::Photo), refus);
     assert_eq!(m.publier(a, video, SorteMoment::Video), refus);

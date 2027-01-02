@@ -9,7 +9,7 @@
 use crate::coffres::{
     self, Action, Coffre, Ecrit, IdIdentite, Langue, Lu, PhotoAjoutee, Telephone, Theme, Verrou,
 };
-use crate::traces::photo_sobre;
+use shhdrop_salon::traces::photo_sobre;
 
 /// Une photo et sa vignette ([`Profil::vignette`](coffres::Profil::vignette)), réduites par l'app :
 /// JPEG ou WebP de 128 points de côté, qualité 90, moindre seulement au-delà de

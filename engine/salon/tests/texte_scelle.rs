@@ -57,10 +57,20 @@ fn clair(motif: u8, texte: &str, photos: &[u8]) -> Vec<u8> {
     c
 }
 
+/// JPEG de `n` octets, sans trace : une image d'un seul balayage.
+fn jpeg(n: usize) -> Vec<u8> {
+    let (debut, fin) = (
+        [&[0xFF, 0xD8, 0xFF, 0xDA, 0, 12][..], &[3; 10]].concat(),
+        [0xFF, 0xD9],
+    );
+    let image = (0..n - debut.len() - fin.len()).map(|i| (i % 251) as u8);
+    [&debut[..], &image.collect::<Vec<_>>(), &fin].concat()
+}
+
 #[test]
 fn vecteurs_texte_scelle() {
     let (_, cle) = paire();
-    let (photo, _) = sceller_photo(&[1; TAILLE_PHOTO as usize]).unwrap();
+    let (photo, _) = sceller_photo(&jpeg(TAILLE_PHOTO as usize)).unwrap();
     let s = sceller_signalement(&cle, &IK, Motif::Arnaque, JOUR, TEXTES[0], &[photo]).unwrap();
     // Sa graine : 32 octets après le texte et le nombre de photos.
     let debut = 41 + TEXTES[0].len();
@@ -136,8 +146,8 @@ fn texte_borne() {
 fn photo_scellee() {
     use shhdrop_core::fichier;
     let (_, cle) = paire();
-    for n in [1, 65_537, PHOTO_SIGNALEMENT_MAX] {
-        let jpeg: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+    for n in [19, 65_537, PHOTO_SIGNALEMENT_MAX] {
+        let jpeg = jpeg(n);
         let (photo, o) = sceller_photo(&jpeg).unwrap();
         assert_eq!(o.len(), 1_048_880);
         let s = sceller_signalement(&cle, &IK, Motif::Autre, JOUR, "", &[photo]).unwrap();
@@ -149,6 +159,16 @@ fn photo_scellee() {
     }
     assert!(sceller_photo(&[]).is_err());
     assert!(sceller_photo(&vec![0; PHOTO_SIGNALEMENT_MAX + 1]).is_err());
-    let quatre = [0; 4].map(|_| sceller_photo(b"x").unwrap().0);
+    let quatre = [0; 4].map(|_| sceller_photo(&jpeg(19)).unwrap().0);
     assert!(sceller_signalement(&cle, &IK, Motif::Autre, JOUR, "", &quatre).is_err());
+}
+
+/// Une photo qui dit encore un lieu ou un appareil ne se joint pas.
+#[test]
+fn photo_avec_traces_refusee() {
+    let photo = include_bytes!("../../../app/outils/essai.jpg");
+    assert!(matches!(
+        sceller_photo(photo),
+        Err(shhdrop_salon::Error::Traces)
+    ));
 }

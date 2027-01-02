@@ -7,7 +7,7 @@ use shhdrop_core::encoding::b64u;
 use shhdrop_core::fichier::{plage, segments_utiles};
 use shhdrop_messagerie::Ik;
 use shhdrop_messagerie::discussions::PETIT_MAX;
-use shhdrop_messagerie::traces::Traces;
+use shhdrop_salon::traces::Traces;
 use zeroize::Zeroizing;
 
 pub type Id = [u8; 16];

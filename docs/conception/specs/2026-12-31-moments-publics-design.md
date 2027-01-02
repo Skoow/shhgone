@@ -148,7 +148,7 @@ registre des traitements et analyse d'impact.
 
 ### Ni lieu, ni appareil
 
-L'app redessine la photo ou la vidéo ; le moteur refuse celle qui dit encore d'où elle vient (`Erreur::Traces`, `engine/messagerie/src/traces.rs`), avant que
+L'app redessine la photo ou la vidéo ; le moteur refuse celle qui dit encore d'où elle vient (`Erreur::Traces`, `engine/salon/src/traces.rs`), avant que
 rien ne parte. C'est une **liste fermée** : toute partie du fichier qui ne sert pas à l'afficher le fait refuser.
 
 - **Photo** (JPEG ; WebP aussi pour une photo de profil) : profil de couleurs, sens, dimensions et résolution passent. Lieu, marque, modèle, date, logiciel, aperçu, légende, XMP,

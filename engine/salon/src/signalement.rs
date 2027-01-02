@@ -17,6 +17,7 @@ use crate::demande::{SUITE, TAILLE_CLAIR, TAILLE_CLE_DEMANDES, TAILLE_ENC};
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
 use crate::texte::preparer_texte;
+use crate::traces::photo_sobre;
 use ed25519_dalek::{Signature, Signer, VerifyingKey};
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::crypto::OpenMlsCrypto;
@@ -155,10 +156,13 @@ pub struct PhotoSignalee {
 }
 
 /// Photo jointe à un signalement, prête à envoyer : un fichier de conversation d'un segment, sans nom, toujours de la
-/// même taille. L'appareil ne sait plus l'ouvrir, une fois [`PhotoSignalee`] effacée.
+/// même taille, et sans lieu ni appareil ([`Error::Traces`]). L'appareil ne sait plus l'ouvrir, une fois [`PhotoSignalee`] effacée.
 pub fn sceller_photo(jpeg: &[u8]) -> Result<(PhotoSignalee, Vec<u8>)> {
     if jpeg.is_empty() || jpeg.len() > PHOTO_SIGNALEMENT_MAX {
         return Err(Error::TropGrand);
+    }
+    if !photo_sobre(jpeg) {
+        return Err(Error::Traces);
     }
     let taille = jpeg.len() as u32;
     let alea = Alea::new(Box::new(|o| {

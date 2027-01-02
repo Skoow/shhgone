@@ -1207,7 +1207,10 @@ fn signalement_face_au_serveur() {
     // D'un seul geste : bloqué tout de suite, signalé plus tard, l'app fermée entre les deux.
     m.lier(z, b, PSEUDOS[1]);
     let (ik, texte) = (b.ik, Box::new([0xA5; TAILLE_TEXTE_SCELLE]));
-    let scellees = [&b"premiere"[..], b"seconde"].map(|o| sceller_photo(o).unwrap().1);
+    let scellees = [1, 2].map(|image| {
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xDA, 0, 2, image, 0, 0, 0, 0xFF, 0xD9];
+        sceller_photo(&jpeg).unwrap().1
+    });
     m.tels[z.tel].photos.insert(ik, scellees.to_vec());
     m.faire(z.tel, "signaler et bloquer", |demande| {
         let puis = Some(contacts::Geste::Bloquer {

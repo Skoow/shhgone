@@ -36,8 +36,8 @@ use shhdrop_messagerie::fichiers::{Original, Quoi, Reponse as RepFichier, Transf
 use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
-use shhdrop_messagerie::traces::photo_sobre;
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil, suppression};
+use shhdrop_salon::traces::photo_sobre;
 use shhdrop_salon::{GesteGroupe, Minuteur, Motif, SortePiece, lire_lien, nettoyer_nom_salon};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;

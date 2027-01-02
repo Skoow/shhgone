@@ -127,7 +127,7 @@ Future<void> _photo(Medias m) async {
   _secret('photo choisie', o);
   _verifie(o[0] == 0xff && o[1] == 0xd8, 'photo choisie, ${o.length} octets');
   _verifie(!texte.contains('ESSAI') && !texte.contains('2027'), 'ni appareil ni date');
-  // Ce que le moteur juge avant l'envoi (`engine/messagerie/src/traces.rs`).
+  // Ce que le moteur juge avant l'envoi (`engine/salon/src/traces.rs`).
   final tables = texte.indexOf('\xff\xdb');
   _dit('en-tête ${[for (final x in o.take(tables)) x.toRadixString(16).padLeft(2, '0')].join()}');
   final image = await decodeImageFromList(o);

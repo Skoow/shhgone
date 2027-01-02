@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import '../modele/modele.dart' show Situe;
 
 /// Ôte d'une photo ou d'une vidéo ce qu'elle dit d'elle-même : lieu, appareil, date, aperçu. L'image et le son ne
-/// changent pas, et gardent leur sens. Le moteur vérifie ensuite (`engine/messagerie/src/traces.rs`).
+/// changent pas, et gardent leur sens. Le moteur vérifie ensuite (`engine/salon/src/traces.rs`).
 
 bool estJpeg(Uint8List o) => o.length > 3 && o[0] == 0xff && o[1] == 0xd8 && o[2] == 0xff;
 

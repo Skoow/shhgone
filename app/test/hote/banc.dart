@@ -478,7 +478,7 @@ Uint8List jpeg(List<int> corps) =>
         .takeBytes();
 
 /// Photo et vidéo qui disent un lieu et un appareil.
-final photoSituee = File('outils/essai.jpg'), videoSituee = File('../engine/messagerie/tests/video-lieu.mp4');
+final photoSituee = File('outils/essai.jpg'), videoSituee = File('../engine/salon/tests/video-lieu.mp4');
 
 /// Deux contacts.
 Future<void> amis(SourceMoteur x, SourceMoteur y) async {

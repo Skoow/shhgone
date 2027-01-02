@@ -13,10 +13,10 @@ use crate::conversations::{self, Cx, Evenement as C};
 use crate::fichiers::{Quoi, Reponse};
 use crate::garde::Secret;
 use crate::regles::Ik;
-use crate::traces::Traces;
 use crate::transport::SurFichier;
 use shhdrop_core::fichier;
 use shhdrop_core::format::{segment_count, segment_size};
+use shhdrop_salon::traces::Traces;
 use shhdrop_salon::{
     EmpreinteMoment, FichierMoment, GesteMoment, MomentSigne, Motif, SorteMoment,
     TAILLE_TEXTE_SCELLE, graine_moment,

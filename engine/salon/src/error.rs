@@ -46,6 +46,11 @@ pub enum Error {
     /// Retour par le point (`revenir`) : un autre Commit de la même époque est passé avant, ou il est refusé à son écho.
     /// Relire le point et recommencer.
     EntreePerdue,
+    /// Photo à joindre qui dit encore un lieu ou un appareil, ou n'est pas une image lisible.
+    Traces,
+    /// Groupe : message ou Commit de notre époque que nos clés n'ouvrent pas, abîmé ou d'une autre copie du groupe.
+    /// Le point les départage (`meme_copie`).
+    AutreCopie,
     /// Certificat d'appareil (`lire_certificat`) refusé : taille fausse, clé d'identité qui
     /// n'est pas un point valide, ou signature fausse (`verify_strict`). Aucun détail sur la cause.
     CertificatInvalide,
@@ -111,6 +116,8 @@ impl fmt::Display for Error {
             Error::DescriptionInvalide => "description_invalide",
             Error::ColisInvalide => "colis_invalide",
             Error::EntreePerdue => "entree_perdue",
+            Error::AutreCopie => "autre_copie",
+            Error::Traces => "traces",
             Error::CertificatInvalide => "certificat_invalide",
             Error::DemandeInvalide => "demande_invalide",
             Error::LienInterdit => "lien_interdit",

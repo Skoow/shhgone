@@ -21,6 +21,7 @@ mod point;
 mod signalement;
 mod stockage;
 mod texte;
+pub mod traces;
 pub mod trajet;
 mod trame;
 mod trame4;
