@@ -66,7 +66,7 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
 - **Liens** : page `/i` du site et ouverture directe de l'app (contact et groupe) ; scanner un QR code ; bouton Partager.
 - **Moments publics** (fermés, `SHH_MOMENTS_PUBLICS`, `2026-12-31-moments-publics-design.md` §9) : durée selon l'offre (le serveur donne 3 jours à tous), vues et contestation à brancher, filtre demandé par les magasins,
   flou des visages. Réduire le public d'un Moment partagé doit retirer les clés remises.
-- **Identités ajoutées** (fermées, `Fonction.identites`) : clé de puce par identité, permis dans le moteur puis retrait de `permisExige` (`2027-01-02-permis-identites-design.md`), nombre tenu par le serveur, prolonger une jetable.
+- **Identités ajoutées** (fermées, `Fonction.identites`) : clé de puce par identité, permis dans le moteur, puis `permisExige = true` au serveur (`2027-01-02-permis-identites-design.md` ; d'ici là leur nombre n'est pas borné), prolonger une jetable.
 - **Position, trajet, On se rejoint** : rien n'est envoyé aujourd'hui. Moteur à faire, sobre en batterie, accord d'abord, fin toujours fixée (`2026-12-31-trajet-batterie-recherche.md`) ; Google Maps (D42-248) ; adresses
   hors ligne (D42-275) ; rendez-vous sûr ; « Appeler à l'aide ».
 - **Caméra, vidéo, vocal** : essais sur de vrais téléphones (`2027-01-02-camera-et-video-design.md` §5), vidéo de la galerie, « Prise à l'instant », vue unique reçue, se réécouter, lecture d'un son, écrire dans Téléchargements,
@@ -81,7 +81,7 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
 - **À faire respecter par le moteur, jamais par l'écran** : vue unique, fin d'un partage de position, qui écrit dans un canal, « Voix modifiée », essais du code des discussions verrouillées, écoute unique, droits des offres.
 - **Divers** : nom affiché (ni moteur, ni contacts), enregistrement d'appel, catégories du moteur, demande croisée (`DejaRecue`), photo de profil redessinée, messages système (D42-255), thème de groupe, thèmes créés
   dans le coffre, lien personnel à couper, traduction, lecture d'un vocal, récupération par des proches, « Tout effacer » et son raccourci, messages exclus des sauvegardes du téléphone, ménage app fermée (D42-227),
-  « hors ligne » dans la conversation, ouverture d'un compte « Ce compte n'existe plus » par 401 `disparu` seulement.
+  « hors ligne » dans la conversation, « Ce compte n'existe plus » sur 401 `disparu` seulement (moteur), puis retirer numéro et coffre de la réponse « banni » (serveur).
 
 ## 5. Sécurité, exactitude, serveur
 
@@ -99,6 +99,9 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
 - Commentaires du code : courts et utiles, sans date ni historique (`docs/conception/commentaires.md`) ; nettoyage commencé, à finir.
 - Panneau : comptes robots, achats en pause, historique de 5 ans, paquets Debian dans la recherche de failles, avis des magasins.
 - Conception à tenir à jour en codant : écarts DEC §14 dans MSG, MSG §7, format `demande-v1`.
+
+- Pièges du serveur : toute nouvelle map se déclare en spécification §9.5 et dans `server/internal/stats_test.go` ; un push de code annule la CI en cours ; le nom de compte d'un dossier « Nous contacter » est
+  déclaré par l'app, ne jamais agir sur un compte d'après lui ; son journal n'accepte qu'une écriture (JSON compact, ordre fixe).
 
 ## 6. Mise en ligne
 
