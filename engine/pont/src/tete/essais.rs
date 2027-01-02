@@ -77,9 +77,13 @@ fn disque() -> BTreeMap<String, Vec<u8>> {
 
 /// Le serveur ne rend que les coffres : les contacts s'ouvrent, pas les conversations.
 fn coffres_seuls(chemin: &str) -> Reponse {
+    coffres_de(AMIS, chemin)
+}
+
+fn coffres_de(amis: impl IntoIterator<Item = Ik>, chemin: &str) -> Reponse {
     let mut prive = coffres::Prive::default();
     let ami = |ik| coffres::Contact::nouveau(ik, "bruno".to_owned(), false, 20_000);
-    prive.premiere.contacts = AMIS.map(ami).into();
+    prive.premiere.contacts = amis.into_iter().map(ami).collect();
     let profil = coffres::Profil::nouveau("alice".to_owned(), coffres::Langue::Fr);
     let (s, json) = match chemin.rsplit_once('/')? {
         ("/api/account/vault", "profile") => (Sorte::Profil, profil.en_json()),
@@ -124,6 +128,7 @@ impl Poste {
             numeros: BTreeSet::new(),
         };
         p.faire(&o);
+        p.attendre(t + VUE);
         p
     }
 
@@ -381,4 +386,61 @@ fn verrouillee_les_discussions_cachees_se_recachent() {
     p.tete.cachees.montrees = true;
     p.tete.verrouiller();
     assert!(!p.tete.cachees.montrees);
+}
+
+/// Une rafale d'événements ne refait pas la vue à chacun ; la dernière arrive toujours, la porte et les réponses d'abord.
+#[test]
+fn la_vue_attend_la_fin_d_une_rafale() {
+    let mut p = Poste::demarrer(disque(), |_| None);
+    p.attendre(1_000);
+    p.dire(json!({ "e": "heure" }), &[]);
+    let change = |p: &mut Poste| {
+        p.tete.cachees.montrees ^= true;
+        p.t += 1;
+        p.dire(json!({ "e": "heure" }), &[]);
+    };
+    let n = p.vues;
+    (0..5).for_each(|_| change(&mut p));
+    assert_eq!(p.vues, n);
+    p.attendre(p.t + VUE);
+    assert_eq!(
+        (p.vues, &p.vue["cachees"]["montrees"]),
+        (n + 1, &json!(true))
+    );
+
+    change(&mut p);
+    p.demander(1, "recacher", json!({}));
+    assert_eq!(p.vues, n + 2);
+    p.tete.verrouiller();
+    p.dire(json!({ "e": "heure" }), &[]);
+    assert_eq!(p.vue["porte"], "verrouillee");
+}
+
+/// `cargo test --release -p shhdrop-pont --lib -- --ignored --nocapture temps_de_la_vue`
+#[test]
+#[ignore = "mesure"]
+fn temps_de_la_vue() {
+    let beaucoup = |chemin: &str| {
+        coffres_de(
+            (0..900_u16).map(|i| {
+                let mut ik = [0; 32];
+                ik[..2].copy_from_slice(&i.to_be_bytes());
+                ik
+            }),
+            chemin,
+        )
+    };
+    let mut p = Poste::demarrer(disque(), beaucoup);
+    assert_eq!(p.contacts().len(), 900);
+    let debut = std::time::Instant::now();
+    for _ in 0..1_000 {
+        p.tete.montrer();
+    }
+    println!("montrer {:?}", debut.elapsed() / 1_000);
+    let debut = std::time::Instant::now();
+    for _ in 0..1_000 {
+        p.t += 1;
+        p.dire(json!({ "e": "heure" }), &[]);
+    }
+    println!("mille événements en une seconde {:?}", debut.elapsed());
 }

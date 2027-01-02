@@ -55,6 +55,8 @@ const MINUTE: u64 = 60_000;
 const RELEVE: u64 = MINUTE;
 /// État du compte, app ouverte.
 const ETAT: u64 = 15 * MINUTE;
+/// La vue entière se refait au plus une fois dans ce temps (ms) quand les événements se suivent : 2 ms de calcul à 900 contacts.
+const VUE: u64 = 50;
 /// Ouverture ratée, avant de la refaire.
 const REFAIRE: u64 = 5_000;
 const REFAIRE_MAX: u64 = 60_000;
@@ -253,6 +255,10 @@ pub struct Tete {
     en_route: BTreeSet<Ik>,
     ecart_dit: u64,
     montre: [u8; 32],
+    porte: &'static str,
+    /// Heure à partir de laquelle la vue se refait pour un simple événement.
+    vue_a: u64,
+    vue_due: bool,
     /// Discussions que l'écran regarde.
     regardes: BTreeMap<Ik, vues::Fenetre>,
     reveil: Option<u64>,
@@ -413,6 +419,9 @@ impl Tete {
             en_route: BTreeSet::new(),
             ecart_dit: 0,
             montre: [0; 32],
+            porte: "",
+            vue_a: 0,
+            vue_due: false,
             regardes: BTreeMap::new(),
             reveil: None,
         };
@@ -487,7 +496,13 @@ impl Tete {
                 break;
             }
         }
-        self.montrer();
+        // Une réponse suit toujours ce qu'elle a changé, et la porte se ferme sans attendre.
+        let t = self.t();
+        self.vue_due = t < self.vue_a && self.fins.is_empty() && self.porte() == self.porte;
+        if !self.vue_due {
+            self.montrer();
+            self.vue_a = t + VUE;
+        }
         for f in std::mem::take(&mut self.fins) {
             self.dire(f);
         }
@@ -498,6 +513,7 @@ impl Tete {
             self.a_relever,
             self.a_verifier,
             self.depart.as_ref().and_then(|d| d.reveil),
+            self.vue_due.then_some(self.vue_a),
             p.reveil(),
         ];
         let reveil = l.into_iter().flatten().min();
@@ -2865,17 +2881,22 @@ impl Tete {
         self.a_montrer.insert(NOTES);
     }
 
-    /// Rend les vues qui ont changé ; verrouillée, l'app n'en a aucune.
-    fn montrer(&mut self) {
-        self.relire_groupes();
-        let t = self.t();
-        let porte = if self.compte.is_none() {
+    fn porte(&self) -> &'static str {
+        if self.compte.is_none() {
             "bienvenue"
         } else if self.verrouille || self.app.is_none() {
             "verrouillee"
         } else {
             "ouverte"
-        };
+        }
+    }
+
+    /// Rend les vues qui ont changé ; verrouillée, l'app n'en a aucune.
+    fn montrer(&mut self) {
+        self.relire_groupes();
+        let t = self.t();
+        let porte = self.porte();
+        self.porte = porte;
         let ouverte = self.app.as_ref().filter(|_| porte == "ouverte");
         let heure = self.app.as_ref().and_then(|a| a.heure(t));
         let mut v = json!({ "a": "vue", "porte": porte,
