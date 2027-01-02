@@ -461,7 +461,7 @@ appel est désigné par le contact et l'identité qui lui parle (`Qui`).
 | `Change { qui }` | relit `App::appel` |
 
 L'app rend ce que dit WebRTC (`Decrit`, `Candidat`, `Lien`), et chaque `disconnected`, `failed` ou `closed`. Elle garde l'historique
-des appels 30 jours (`hors_ligne::APPELS_MS`).
+des appels 30 jours (D42-237).
 
 - **Adresse IP** : relais seulement, sauf si les deux ont choisi la connexion directe ; toujours pour une identité ajoutée.
 - **Quatre heures au plus**, la durée des identifiants du relais. Rappeler marche.

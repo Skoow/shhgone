@@ -114,10 +114,10 @@ class Carnet {
   ];
   void efface(Set<String> ids) => lignes = [...lignes.where((l) => !ids.contains(_id(l)))];
 
-  /// Vrai si quelque chose est parti.
-  bool oublie(bool Function(String ik) qui) {
+  /// Ceux de [qui], et les échus. Vrai si quelque chose est parti.
+  bool oublie(bool Function(String ik) qui, DateTime maintenant) {
     final avant = lignes.length;
-    lignes = [...lignes.where((l) => !qui(l.ik))];
+    lignes = [...lignes.where((l) => !qui(l.ik) && !_perime(l, maintenant))];
     return lignes.length < avant;
   }
 

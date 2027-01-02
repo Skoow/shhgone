@@ -1015,7 +1015,7 @@ class SourceMoteur extends SansMoteur {
   void _lisAppels(List<Action> vues) {
     final bloques = {for (final b in _liste(_compte['bloques'])) b['ik']};
     final change = _carnet.lis(vues, maintenant, (t) => _date(t + (_ecart ?? 0)));
-    if (_carnet.oublie(bloques.contains) || change) _noteAppels();
+    if (_carnet.oublie(bloques.contains, maintenant) || change) _noteAppels();
     if (_carnet.vif != null) return;
     _hautParleur = false;
     _voix = 0;
