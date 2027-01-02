@@ -1737,6 +1737,7 @@ fn base_des_boites(srv: &Serveur) {
             "lecteurs.l",
             "lecteurs.curseur",
             "lecteurs.administre",
+            "lecteurs.acces",
             "liens_groupe.boite",
             "liens_groupe.marque",
             "liens_groupe.lien",
