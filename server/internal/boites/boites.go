@@ -272,7 +272,7 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 }
 
 // Lister : comme Creer, pour une boîte de groupe : ses membres ms à l'époque epoque, demandés par un
-// administrateur. Refus de plus : ErrBoite (pas administrateur, ou boîte à deux) ; ErrPerime (une liste d'une
+// administrateur. Un nouveau part de ce que le demandeur a lu : ce qui est arrivé depuis peut dépasser le point qu'il pose. Refus de plus : ErrBoite (pas administrateur, ou boîte à deux) ; ErrPerime (une liste d'une
 // époque plus haute est déjà là) ; ErrRequete (aucun administrateur, ou, pour créer, un autre que le demandeur).
 func (s *Service) Lister(a Acces, epoque uint64, ms []Membre, jeton []byte) ([16]byte, error) {
 	administre := func(m Membre) bool { return m.Administre }
@@ -344,8 +344,14 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 				}
 			}
 		}
+		depart := x.rang
 		var faibles int64
 		if groupe > 0 && n == 0 {
+			moi := lecteur(*a.Membre)
+			if err := tx.QueryRow(`SELECT max(l.curseur, b.trou) FROM lecteurs l JOIN boites b USING(boite) WHERE boite=? AND l.l=?`,
+				id[:], moi[:]).Scan(&depart); err != nil {
+				return err
+			}
 			if faibles, err = affaiblir(tx, x, roles); err != nil {
 				return err
 			}
@@ -353,7 +359,7 @@ func (s *Service) creer(a Acces, groupe int64, ms []Membre, jeton []byte) ([16]b
 		args, ins := []any{id[:]}, make([]any, 0, 4*len(roles))
 		for l, administre := range roles {
 			args = append(args, l[:])
-			ins = append(ins, id[:], l[:], x.rang, administre)
+			ins = append(ins, id[:], l[:], depart, administre)
 		}
 		if _, err := tx.Tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+strings.Repeat(",?", len(roles))[1:]+`)`, args...); err != nil {
 			return err

@@ -168,6 +168,33 @@ func TestGroupeDeuxRetraits(t *testing.T) {
 	}
 }
 
+// Un nouveau membre lit depuis ce que l'administrateur avait lu en envoyant la liste : un changement de clés arrivé
+// entre-temps lui dit que le point posé ensuite est déjà dépassé.
+func TestGroupeListeDepuisLectureDuChef(t *testing.T) {
+	g := nouveauGroupe(t)
+	if _, err := g.b.s.deposer(g.au(g.membre), depot(), trames(5), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.b.s.Acquitter(g.id, g.chef, 2); err != nil {
+		t.Fatal(err)
+	}
+	for i, attendu := range []uint64{2, 4} {
+		acces := alea32()
+		if err := g.lister(g.chef, uint64(3+i), inscrit(g.chef, true), inscrit(acces, false)); err != nil {
+			t.Fatal(err)
+		}
+		if c, _, _, _, err := g.b.s.abonner(g.id, acces); err != nil || c != attendu {
+			t.Fatal(c, "au lieu de", attendu, err)
+		}
+		if err := g.b.s.tx(func(tx *store.Tx) error {
+			_, err := tx.Exec(`UPDATE boites SET trou=4`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // L'invité échange le jeton d'accès contre le sien ; celui qui l'a invité ne peut plus s'en servir. Il lit tout depuis
 // l'invitation : une entrée arrivée avant la sienne lui dit que le point qu'il a lu est dépassé. Ce que l'âge a effacé
 // n'est pas un trou pour lui.

@@ -495,6 +495,32 @@ fn deux_entrees_en_meme_temps() {
     m.dire_a(B, g, &[A, C], "tous là");
 }
 
+/// C change les clés entre l'admission de B et la liste de A, qui ne le sait pas encore et pose un point déjà dépassé.
+#[test]
+fn cles_changees_avant_la_liste() {
+    let mut m = Monde::etoile(3);
+    let (g, _) = m.creer_groupe("Vacances");
+    m.inviter_et_entrer(g, &[C]);
+    let nommer = GesteGroupe::Nommer {
+        ik: ik(3),
+        administrateur: true,
+    };
+    m.gerer(A, g, vec![nommer]).unwrap();
+    m.retenir(LISTER, Retenue::Attente);
+    m.gerer(A, g, vec![GesteGroupe::Inviter(ik(2))]).unwrap();
+    m.serveur.retenir = true;
+    m.gerer(C, g, vec![GesteGroupe::Renommer("Été".into())])
+        .unwrap();
+    m.lacher(LISTER);
+    m.entrer(B);
+    m.liberer();
+    m.avancer(MINUTE);
+    for i in [A, B, C] {
+        assert_eq!((m.membres(i, g).len(), &*m.fiche(i, g).nom), (3, "Été"));
+    }
+    m.dire_a(B, g, &[A, C], "tous là");
+}
+
 /// Geste fait hors ligne, app fermée avant l'accusé.
 #[test]
 fn geste_garde() {

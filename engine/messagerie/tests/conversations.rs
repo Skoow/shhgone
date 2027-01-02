@@ -209,7 +209,8 @@ impl Serveur {
                 let avant_eux = std::mem::take(&mut x.administrateurs);
                 let l = m[58..].as_chunks::<33>().0;
                 let l = &l[..usize::from(m[57])];
-                let (rang, avant) = (x.rang, std::mem::take(&mut x.lecteurs));
+                let avant = std::mem::take(&mut x.lecteurs);
+                let rang = avant[&empreinte_lecteur(&membre.unwrap())].max(x.trou);
                 for e in l {
                     let j: [u8; 32] = e[..32].try_into().unwrap();
                     let curseur = avant.get(&j).copied().unwrap_or(rang);
@@ -895,7 +896,7 @@ impl Monde {
         let (trou, trame) = (x.trou, x.trames[&rang].clone());
         for n in 0..self.serveur.abonnes.len() {
             let (i, b, curseur, _) = self.serveur.abonnes[n];
-            if b != boite || Some(i) == sauf {
+            if b != boite || Some(i) == sauf || rang <= curseur {
                 continue;
             }
             if curseur < trou {
