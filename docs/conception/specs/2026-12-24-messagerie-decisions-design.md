@@ -2135,3 +2135,71 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     - **app modifiée** : elle peut taire son âge, pas le changer, le prendre à un autre ni le signer. **Serveur menteur** : il peut dire un faux mois, comme il tient déjà l'annuaire ;
     - une **jetable** n'a pas d'âge : le serveur n'en signe pas. Une clé d'identité neuve repart du mois en cours ;
     - **limite** : une personne devenue contact avant que son app ait reçu l'attestation reste sans hexagone jusqu'à une nouvelle demande. Un membre de groupe hors de ses contacts n'en montre pas.
+
+## 15. Décisions du 1er et du 2 janvier 2027
+
+État au 2 janvier ; ce qui reste à faire est dans `docs/suivi/reste-a-faire.md`. Une décision plus récente l'emporte.
+
+- **D42-304** (1er janvier 2027), fait foi sur D42-303 pour ces points : plusieurs liens par groupe (20 au plus), chacun avec un nom gardé
+  sur le téléphone, jamais envoyé au serveur ; « Une personne » vaut une entrée et 7 jours, « Plusieurs » 7 jours ou 1 mois, et chaque lien
+  disparaît seul après usage ou à sa date ; les liens créés ont leur propre feuille. Demande d'enregistrement : bandeau de verre entre le temps
+  et la photo, trois notes, vibration. Vibration aussi quand l'autre décroche. Tout ce qui est gardé sur le serveur (photos, vidéos, vocaux,
+  fichiers, Moments) compte dans les 5 Go. Même icône (photo et plus) pour les demandes de contact et d'entrée. Verre pour les champs de
+  recherche, filtres et boutons des pages. Logo en haut des pages : 10 essais envoyés, choix attendu.
+- **D42-305** (1er janvier 2027) : l'âge d'une identité se pose sur la photo, en bas à gauche, jamais près des noms ; six traits par an, un tous
+  les deux mois. « Abonnement » devient « Avantages » ; Confort et Premium y sont toujours visibles côte à côte, abonné ou non. Passer à Premium
+  est immédiat, passer à Confort attend la fin payée et s'annule d'ici là. Appel reçu : « Accepter ». Jaune des messages système plus doux.
+  Logo en haut des pages : carré plein ou carré de glace, façon de l'intégrer à choisir parmi six.
+  App faite (hors logo). Supprimer un lien ou une note avec « Annuler » : la suppression est notée dans l'état chiffré dès l'appui, finie au
+  retour dans l'app ou du réseau. Reste : l'offre du moment, sa fin et le passage en attente, à donner par le serveur d'après les magasins
+  (`Abonnement.suite` ; différé chez Google, à la fin de la période chez Apple) ; aucun code de magasin n'existe.
+- **D42-306** (1er janvier 2027), remplace D42-305 sur deux points : l'âge d'une identité n'est pas sur la photo (place encore
+  à choisir) ; une fois abonné, seule mon offre s'affiche, l'autre s'ouvre par « Passer à… » : vers Premium, ce qui s'ajoute ; vers Confort, ce qui est gardé et ce qui est retiré. Tableau des offres en
+  escalier : gratuit, puis ce qu'ajoute Confort, puis Premium. Nom de compte en gratuit : 1 changement par an, tenu par le serveur.
+  Reste : 1 par mois pour Confort et Premium, quand le serveur connaîtra l'offre (`compte.ChangerPseudo`, `offres`).
+  App faite ; le dessin de l'âge est prêt (`app/lib/commun/age.dart`), posé nulle part.
+- **D42-307** (1er janvier 2027) : logo sur Discussions, Contacts, Appels et Carte. Une barre de verre avec le S en tête ; son point est vert
+  en ligne, rouge hors réseau, et le S se redessine quand le réseau revient. Ni grand S derrière la page, ni geste pour rafraîchir. Discussions et
+  appels : chaque ligne sur sa carte douce, la même pour toutes ; non lue : nom en gras et pastille, sans autre fond ni contour. Cartes
+  transparentes, unies si le téléphone demande moins de transparence. Nombres : à côté de l'icône, dans la même capsule, jamais dessus, partout.
+  Moments : contour qui se vide comme celui de l'heure d'un message, temps restant sous le nom, puis le même effacement de droite à gauche, et les
+  autres se rapprochent ; plus de photo de profil en haut. Barre du bas : l'icône choisie s'anime une fois (rien en mouvement réduit). Reste à décider : montrer si
+  un profil est actif (quatre niveaux), et où.
+  App faite, sauf l'activité d'un profil. Le point suit la vraie connexion (`app/lib/hote/reseau.dart`), rouge après 3 s sans réponse du
+  serveur, vert dès qu'il répond. « Pas de réseau » est dans Discussions ; la conversation ne le dit pas encore.
+- **D42-308** (1er janvier 2027) : pour le son des appels, libwebrtc compilée par webrtc-sdk, appelée par notre Kotlin et notre Swift, sans greffon Flutter. Revue faite,
+  **pas installée** (`docs/conception/revues/2027-01-01-revue-webrtc.md`) : basée sur Chromium 150, elle ne semble pas reprendre des failles de WebRTC corrigées dans Chrome depuis.
+  RingRTC de Signal comparé le 2 janvier (`docs/conception/revues/2027-01-02-revue-ringrtc.md`) : écarté, sa licence AGPL ferme l'App Store.
+  À valider : webrtc-sdk pour coder, appels fermés ; libwebrtc de Google compilée par nous avant d'ouvrir.
+- **D42-309** (2 janvier 2027), pages et navigation. Plus d'onglet Contacts : ils sont dans le « + » de Discussions et celui d'Appels, avec les demandes et le QR code.
+  Identité et réglages sortent de la barre du bas ; un onglet Moments, désactivable dans les réglages : créer, voir ceux de ses contacts, passer au
+  suivant vers le haut, accélérer en restant appuyé, fermer sur le côté. Sur iPhone, la barre et les éléments flottants sont ceux d'Apple, pas une
+  imitation. Recherche repliée derrière une loupe. Choix attendus : haut des pages, bouton « Tous », nombre des catégories.
+- **D42-310** (2 janvier 2027), appels. Moteur de Signal à étudier avant webrtc-sdk. Un contact caché ne sonne que si les cachés sont montrés ; sinon l'appelant
+  entend une indisponibilité, et l'appel apparaît comme manqué une fois le code tapé. Disposition des appels vidéo à plusieurs : modèle attendu du propriétaire.
+- **D42-311** (2 janvier 2027), hors réseau. Tout ce qui est fait sans réseau est gardé chiffré sur l'appareil et part au retour du réseau, même après la
+  fermeture de l'app. L'app dit qu'un geste attend le réseau.
+- **D42-312** (2 janvier 2027), compte fini. Banni ou effacé : une page seule, plus aucune donnée visible. Banni : motif seulement, ni recours, ni adresse, ni numéro dans
+  l'app. « Nous écrire » remplace l'adresse e-mail : un message et une capture, le numéro joint seul, réponse en 2 semaines à 1 mois sans engagement.
+- **D42-313** (2 janvier 2027), identités. Le serveur tient lui-même le nombre d'identités ; il peut les relier au compte si aucune voie sans lien ne tient.
+- **D42-314** (2 janvier 2027), sauvegarde. Sauvegarde locale chiffrée, au choix à la place de celle du serveur. Liste proposée au propriétaire.
+- **D42-315** (2 janvier 2027), Moments et envois. Nombre de vues pour l'auteur ; une capture dans « Contester » ; documents envoyés tels quels par défaut, sans leur lieu si
+  le réglage le dit, plus de question à l'envoi ; autorisations du téléphone demandées à la création du compte et revérifiées à chaque ouverture.
+- **D42-316** (2 janvier 2027), signe d'âge et d'activité abandonné (« Oublie l'idée »), retiré de la maquette ; à retirer
+  de l'app (`age.dart`). L'âge donné par le serveur reste en attente de réponse.
+- **D42-317** (2 janvier 2027), « Tous » devient un rond ; icône des catégories recentrée dans une zone plus petite ; nombre
+  sur le coin ou point : à choisir sur image.
+- **D42-318** (2 janvier 2027), dépôt par connexion laissé à 768 Mio : une adresse mobile est partagée par beaucoup de
+  personnes. « Photo de moi sans mon accord » : jamais masquée pour tous au premier signalement, le propriétaire décide.
+- **D42-319** (2 janvier 2027), maquette : compte en haut à gauche avec son menu, contacts dans le « + », fiche et Paramètres en
+  cartes aux icônes sans couleur, Aide avec journal de débogage, accès du téléphone à la création et à l'ouverture,
+  plusieurs photos en un message, appel vidéo à six images et vignettes, compte bloqué sans recours dans l'app.
+- **D42-320** (2 janvier 2027), retours sur la maquette, faits : onglets Appels, Moments, Carte, Discussions ; « Tous » revient
+  au texte (remplace D42-317) et les nombres sont sur le coin, sans découpe ; zone du haut sur son propre fond ; notes : un point ; bouton
+  « Ajouter un contact » ; nom de compte sous chaque identité ; « + » : groupe, canal, favoris, et pour chacun écrire,
+  appeler, vidéo, pareil dans Appels ; plusieurs documents d'un coup ; Moments éteints : ni vus, ni publiés, ni geste ;
+  « Nettoyer la discussion » en bas ; compte bloqué : aucun autre compte sur ce téléphone (D42-208, à activer avec la clé d'Apple).
+- **D42-321** (2 janvier 2027), maquette faite : demandes de contact dans « Ajouter un contact », leur nombre sur son bouton, à droite des notes ;
+  « Mon QR code » et « Scanner » sur la ligne de l'identité ouverte du menu ; Groupe, Canal, Scanner et Mon QR code en grandes touches ; favoris plus
+  petits ; bouclier « vérifié » sur toutes les photos d'une personne, carte et favoris compris, sauf les petites photos d'un groupe ; bandeau du haut
+  de même hauteur sur les quatre onglets (Moments : Tous, À voir, Les miens). Fond du bandeau : quatre propositions, choix attendu.

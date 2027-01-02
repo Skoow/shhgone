@@ -345,3 +345,6 @@ Choix faits sur la maquette, entrée par entrée ; en cas d'écart, la plus réc
 contacts et demandes dans le « + » ; les Moments se parcourent vers le haut, se ferment de côté, vont deux fois plus vite
 tenus ; fiche, Paramètres et Aide en cartes ; photos groupées, accès du téléphone, image noire d'une capture (`pages.js`,
 `envois.js`). Le signe d'âge et la barre au logo des pages sont retirés.
+
+2 janvier 2027 (D42-320, D42-321) : ordre des onglets, bandeau du haut commun et ses quatre fonds (`data-zone`), feuilles « + » et
+« Ajouter un contact », menu du compte avec QR code et scanner, bouclier dans `av()`, plusieurs documents.
