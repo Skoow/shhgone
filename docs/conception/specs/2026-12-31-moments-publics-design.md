@@ -112,10 +112,10 @@ passe au niveau suivant de l'échelle), « Télécharger » (énoncé, signature
 
 `SHH_MOMENTS_PUBLICS` absent ou `0` : dossier non créé, routes inconnues (404), panneau muet. `1` exige `SHH_SIGNALEMENTS=1` et `SHH_FICHIERS=1`.
 
-Fait : un Moment signalé s'ouvre dans le panneau local, au geste « Montrer », une fois la signature de l'auteur vérifiée (D42-296). Moteur fait (§10).
+Fait : un Moment signalé s'ouvre dans le panneau local, au geste « Montrer », une fois la signature de l'auteur vérifiée (D42-296). Moteur fait (§10), pont fait (§11).
 
-Reste : pont et écrans ; « Vu par » (paquets scellés vers l'auteur, 500 au plus) ; durées des
-offres ; filtre exigé par Apple et Google pour un contenu public, sans réponse ici puisque personne ne lit les images ; conservation et autorités avec l'avocat ;
+Reste : écrans ; « Vu par » (paquets scellés vers l'auteur, 500 au plus : ni route au serveur, ni format) ; durées des
+offres (§2 : 3 jours pour tous tant qu'un droit anonyme ne dit pas l'offre) ; clé publique du propriétaire dans l'app, sans laquelle rien ne se conteste ; filtre exigé par Apple et Google pour un contenu public, sans réponse ici puisque personne ne lit les images ; conservation et autorités avec l'avocat ;
 registre des traitements et analyse d'impact.
 
 ## 10. Le moteur
@@ -138,4 +138,34 @@ registre des traitements et analyse d'impact.
 | change un seul octet du fichier | empreinte signée |
 | cache un Moment, ou dit l'auteur absent | **rien** : l'auteur le voit, le lecteur non |
 
-**À l'app** : redessiner la photo ou la vidéo avant de la publier. Le moteur ne lit pas l'image ; un lieu laissé dans ses métadonnées serait public.
+### Ni lieu, ni appareil
+
+L'app redessine la photo ou la vidéo ; le moteur refuse celle qui dit encore d'où elle vient (`Erreur::Traces`, `engine/messagerie/src/traces.rs`), avant que
+rien ne parte. C'est une **liste fermée** : toute partie du fichier qui ne sert pas à l'afficher le fait refuser.
+
+- **Photo** (JPEG ; WebP aussi pour une photo de profil) : profil de couleurs, sens, dimensions et résolution passent. Lieu, marque, modèle, date, logiciel, aperçu, légende, XMP,
+  commentaire, seconde image ou octets après la fin : refusés.
+- **Vidéo** (MP4) : une piste d'image et une de son. Informations (`udta`, `meta`, `uuid`) et pistes de données, qui portent le lieu image par image, refusées.
+  Android en écrit toujours (la version du système) : l'app les remplace par une boîte `free` de même taille, à zéro, sans rien déplacer.
+- **Même règle** pour une photo ou une vidéo de conversation, une photo de groupe ou de canal, une photo de profil.
+- **Limites** : la date de montage d'une vidéo, que le système écrit toujours, reste ; l'image et le son ne sont pas décodés (un lieu affiché dans l'image, ou caché dans le flux par un
+  encodeur, passe). Une app remplacée publie ce qu'elle veut : la règle protège d'une erreur, pas d'elle-même.
+- **Un fichier choisi comme document part tel quel**, lieu compris s'il en porte un.
+
+## 11. Le pont
+
+`engine/pont/src/tete/moments.rs`, essais `app/test/hote/moments_test.dart` contre le vrai serveur. Aucun écran : rien n'est ouvert au public.
+
+| Demande | Ce qu'elle donne | Ce qu'elle rend |
+|---|---|---|
+| `publier_moment` | `sorte` (`photo`, `video`) ; octets, ou `chemin` et `taille` | `m` |
+| `reprendre_moment` | rien ; après « reseau » seulement | `m` |
+| `moments` | `ik` | `l` : `m`, `sorte`, `fin` (ms) |
+| `ouvrir_moment` | `ik`, `m`, listé depuis l'ouverture de l'app ; trois à la fois | octets, une fois vérifiés |
+| `mes_moments` | rien | `l` : `m`, `etat` (`visible`, `masque`, `retire`), `motif` (1 à 6), `contestation` (`aucune`, `attend`, `repondue`), `fin` |
+| `supprimer_moment` | `m` | rien |
+| `signaler_moment` | `m`, `motif` | rien |
+| `contester_moment` | `m`, `texte` ; octets : clé publique du propriétaire | rien |
+
+Refus propres : « traces », « plein » (plus de place), « limite » (ceux du jour, ou signalements du jour), « deja » (un autre se publie), « occupe ». Ce qui se publie et ce qui se
+regarde reste en mémoire (50 Mio au plus chacun) : rien à effacer du disque, et l'écran ne reçoit rien avant la fin de la vérification.

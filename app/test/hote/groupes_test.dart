@@ -135,13 +135,13 @@ void main() {
       expect((vote(b)!.contenu as Sondage).inscrits, 3);
 
       // Une photo écrite, et celle du groupe.
-      final image = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png'), octets = image.readAsBytesSync();
+      final image = File('test/hote/vignette.webp'), octets = image.readAsBytesSync();
       expect(
         await b.envoieFichier(
           g,
           image.absolute.path,
-          nom: 'col-vu-du-refuge.png',
-          mime: 'image/png',
+          nom: 'col-vu-du-refuge.webp',
+          mime: 'image/webp',
           taille: octets.length,
           sorte: 'image',
         ),
@@ -233,7 +233,7 @@ void main() {
       expect(contient(srv.passe, '/api/'.codeUnits), isTrue, reason: 'témoin : le relais voit les requêtes');
       for (final MapEntry(:key, :value) in lieux.entries) {
         expect(value.length, greaterThan(1000), reason: key);
-        for (final s in [nom, neuf, un, deux, trois, intruse, question, 'Sous la tente', 'col-vu-du-refuge.png']) {
+        for (final s in [nom, neuf, un, deux, trois, intruse, question, 'Sous la tente', 'col-vu-du-refuge.webp']) {
           for (final x in aiguilles(s)) {
             expect(contient(value, x), isFalse, reason: '« $s » lisible : $key');
           }

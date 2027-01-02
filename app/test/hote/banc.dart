@@ -9,8 +9,9 @@ import 'package:shhgone/hote/gardes.dart';
 import 'package:shhgone/hote/appels.dart' show MediaAppel;
 import 'package:shhgone/hote/hote.dart';
 import 'package:shhgone/hote/medias.dart';
+import 'package:shhgone/hote/moteur.dart';
 import 'package:shhgone/hote/pieces.dart';
-import 'package:flutter_test/flutter_test.dart' show fail;
+import 'package:flutter_test/flutter_test.dart' show Matcher, fail, isA, throwsA;
 import 'package:shhgone/hote/plateforme.dart';
 import 'package:shhgone/hote/source_moteur.dart';
 import 'package:shhgone/modele/modele.dart';
@@ -22,9 +23,10 @@ final String? telephoneBinaire = Platform.environment['SHH_TELEPHONE'];
 
 /// Le vrai serveur, avec des données jetables, derrière un relais qui garde tout ce qui passe.
 class Serveur {
-  Serveur._(this._dossier, this._port, this._relais, this._sonde);
+  Serveur._(this._dossier, this._port, this._relais, this._sonde, this._moments);
 
-  static Future<Serveur> lance() async {
+  /// [moments] : Moments publics et signalements ouverts.
+  static Future<Serveur> lance({bool moments = false}) async {
     final d = Directory.systemTemp.createTempSync('shh-hotes-');
     final alea = Random.secure();
     List<int> tire() => List.generate(32, (_) => alea.nextInt(256));
@@ -36,7 +38,7 @@ class Serveur {
     await Process.run('chmod', ['400', '${secrets.path}/cle', '${secrets.path}/turn']);
     final libre = await ServerSocket.bind('127.0.0.1', 0), port = libre.port;
     await libre.close();
-    final s = Serveur._(d, port, await ServerSocket.bind('127.0.0.1', 0), BytesBuilder());
+    final s = Serveur._(d, port, await ServerSocket.bind('127.0.0.1', 0), BytesBuilder(), moments);
     s._relais.listen(s._relaie);
     await s.relance();
     return s;
@@ -46,6 +48,7 @@ class Serveur {
   final int _port;
   final ServerSocket _relais;
   final BytesBuilder _sonde;
+  final bool _moments;
   final _ouvertes = <Socket>{};
   final _dites = <Socket, BytesBuilder>{};
 
@@ -76,6 +79,7 @@ class Serveur {
         'SHH_TURN_SECRET_FILE': '$s/turn',
         'SHH_FICHIERS': '1',
         'SHH_CANAUX': '1',
+        if (_moments) ...{'SHH_SIGNALEMENTS': '1', 'SHH_MOMENTS_PUBLICS': '1'},
         'SHH_STORAGE_MAX': '268435456',
       },
     );
@@ -415,17 +419,33 @@ Future<SourceMoteur> ouvreEssai({
 
 extension SansEcran on SourceMoteur {
   /// Sans attendre le prochain passage.
-  void releve() => _hotes[this]!.demande('relever').ignore();
+  void releve() => auMoteur('relever').ignore();
+
+  Future<Action> auMoteur(String quoi, [Action champs = const {}, Uint8List? o]) =>
+      _hotes[this]!.demande(quoi, champs, o);
 
   Future<bool> changePhotoGroupe(String groupe, Uint8List photo) async {
     try {
-      await _hotes[this]!.demande('photo_groupe', {'ik': groupe}, photo);
+      await auMoteur('photo_groupe', {'ik': groupe}, photo);
       return true;
     } on Refus {
       return false;
     }
   }
 }
+
+Matcher refus(String mot) => throwsA(isA<Refus>().having((r) => r.mot, 'mot', mot));
+
+/// JPEG sans rien d'autre qu'une image, faite de [corps] (sans octet 255).
+Uint8List jpeg(List<int> corps) =>
+    (BytesBuilder(copy: false)
+          ..add([0xff, 0xd8, 0xff, 0xda, 0, 2])
+          ..add(corps)
+          ..add([0xff, 0xd9]))
+        .takeBytes();
+
+/// Photo et vidéo qui disent un lieu et un appareil.
+final photoSituee = File('outils/essai.jpg'), videoSituee = File('../engine/messagerie/tests/video-lieu.mp4');
 
 /// Deux contacts.
 Future<void> amis(SourceMoteur x, SourceMoteur y) async {

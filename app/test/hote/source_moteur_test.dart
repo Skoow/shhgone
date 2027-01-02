@@ -212,15 +212,15 @@ void main() {
     await attend(() => find.text('Salut Alice', findRichText: true).evaluate().isEmpty, "effacé de l'écran");
 
     // Une photo : prise chez l'autre dès que la discussion la montre.
-    final petite = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png');
+    final petite = File('test/hote/vignette.webp');
     final octets = petite.readAsBytesSync();
     expect(
       await vrai(
         () => b.envoieFichier(
           idA,
           petite.absolute.path,
-          nom: 'a.png',
-          mime: 'image/png',
+          nom: 'a.webp',
+          mime: 'image/webp',
           taille: octets.length,
           sorte: 'image',
         ),
@@ -234,7 +234,7 @@ void main() {
     await attend(() => photo() == null, 'photo effacée');
 
     // Trop lourde, elle ne se télécharge pas seule : à la personne de le demander.
-    final lourde = File('${telB.dossier.path}/lourde')..openSync(mode: FileMode.write).truncateSync((32 << 20) + 1);
+    final lourde = File('${telB.dossier.path}/lourde')..writeAsBytesSync(jpeg(Uint8List(32 << 20)));
     expect(
       await vrai(
         () => b.envoieFichier(

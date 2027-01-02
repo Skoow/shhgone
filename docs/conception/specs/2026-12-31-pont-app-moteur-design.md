@@ -87,7 +87,7 @@ peuvent s'afficher et se journaliser. Rien n'est journalisé pour autant.
 | Agir sans session, garder une session retirée | le serveur, à chaque requête |
 | Entrer dans un groupe sans y être admise, y rester après son retrait | le serveur : la boîte du groupe ne s'ouvre qu'avec `acces`, et se ferme au membre retiré (D42-276) ; la clé du groupe change à chaque retrait |
 | Administrer sans en avoir le droit | le serveur pour la liste des membres et la fermeture (D42-276) ; pour le nom, la photo, la durée et les rôles, le moteur de chaque autre membre, qui refuse le geste |
-| Envoyer une photo avec son lieu, un faux son, un faux document | personne : redessiner protège qui envoie, pas qui reçoit. Chez l'autre, seuls les décodeurs du système lisent la photo (`montrable`) et le son ; un document s'écrit sans être ouvert |
+| Envoyer une photo ou une vidéo avec son lieu, un faux son, un faux document | le moteur la refuse (`traces.rs`) ; une app remplacée, elle, passe : la règle protège qui envoie, pas qui reçoit. Un document part tel quel. Chez l'autre, seuls les décodeurs du système lisent la photo (`montrable`) et le son ; un document s'écrit sans être ouvert |
 | Ouvrir le micro sans geste | le téléphone : permission demandée par le système, et son témoin à l'écran |
 | Ouvrir les groupes, les photos ou les vocaux avant leur sortie | personne : la bascule est dans l'app. Elle n'y gagne qu'un écran ; le serveur et les autres la traitent comme toute app |
 | Administrer un canal, y lire sans y être admise, apprendre qui l'administre | le serveur pour les droits ; le moteur de chaque abonné, qui refuse une publication ou un avis sans clé d'administrateur ; pour les noms, rien à trouver : elle ne les reçoit pas (`2027-01-01-canaux-design.md` §4) |

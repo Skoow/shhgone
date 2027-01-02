@@ -72,6 +72,9 @@ Future<void> _photo(Medias m) async {
   final o = (await m.photo())!, texte = String.fromCharCodes(o);
   _verifie(o[0] == 0xff && o[1] == 0xd8, 'photo choisie, ${o.length} octets');
   _verifie(!texte.contains('ESSAI') && !texte.contains('2027'), 'ni appareil ni date');
+  // Ce que le moteur juge avant l'envoi (`engine/messagerie/src/traces.rs`).
+  final tables = texte.indexOf('\xff\xdb');
+  _dit('en-tête ${[for (final x in o.take(tables)) x.toRadixString(16).padLeft(2, '0')].join()}');
   final image = await decodeImageFromList(o);
   _verifie(image.width == 1024 && image.height == 2048, 'redressée et réduite');
   final p = (await image.toByteData(format: ImageByteFormat.rawRgba))!;

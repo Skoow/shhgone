@@ -69,8 +69,6 @@ class Bout {
   List<String> textes(String ik) => [for (final l in fils[ik] ?? <Action>[]) l['texte']! as String];
 }
 
-Matcher refus(String mot) => throwsA(isA<Refus>().having((r) => r.mot, 'mot', mot));
-
 void main() {
   final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
 
@@ -191,7 +189,7 @@ void main() {
 
       // Une photo de plusieurs segments ; l'original de la personne n'est qu'un fichier choisi.
       const repere = 'contenu-repere-de-la-photo-', nomPhoto = 'plage-de-juillet.jpg';
-      final photo = utf8.encode(repere * 200000),
+      final photo = jpeg(utf8.encode(repere * 200000)),
           choisie = File('${a.tel.dossier.parent.path}/shh-choisie-$pid')..writeAsBytesSync(photo);
       addTearDown(choisie.deleteSync);
       final envoi = {'ik': ikB, 'chemin': choisie.path, 'nom': nomPhoto, 'mime': 'image/jpeg', 'sorte': 'image'};

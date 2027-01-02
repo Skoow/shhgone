@@ -150,6 +150,14 @@ impl Partage {
         n
     }
 
+    /// Octets `[de, a)` d'un fichier à copier.
+    pub fn lire_source(&mut self, chemin: &str, de: u64, a: u64) -> u64 {
+        let n = self.numero();
+        self.sortie
+            .dire(json!({ "a": "source_lire", "n": n, "chemin": chemin, "de": de, "fin": a }));
+        n
+    }
+
     /// Octets `[de, a)` d'un fichier de la personne.
     pub fn lire_original(&mut self, chemin: &str, de: u64, a: u64) -> u64 {
         let n = self.numero();
@@ -292,13 +300,15 @@ impl Lien {
 
     /// Octets `[de, a)` du fichier choisi par la personne.
     pub async fn lire_source(&self, chemin: &str, de: u64, a: u64) -> Option<Secret> {
-        let action = |p: &mut Partage| {
-            let n = p.numero();
-            p.sortie
-                .dire(json!({ "a": "source_lire", "n": n, "chemin": chemin, "de": de, "fin": a }));
-            n
-        };
-        self.octets(action).await
+        self.octets(|p| p.lire_source(chemin, de, a)).await
+    }
+
+    /// De même, laissé à sa place par la personne.
+    pub async fn lire_original(&self, chemin: &str, de: u64, a: u64) -> Option<Secret> {
+        match self.demander(|p| p.lire_original(chemin, de, a)).await {
+            Rep::Original(o) => o.map(|(o, ..)| o),
+            _ => None,
+        }
     }
 
     /// Taille et date d'un fichier de la personne.

@@ -7,7 +7,7 @@ use crate::cachees::{self, Cachees};
 use crate::coffret::{Cle, Coffret, tirer};
 use crate::depart::{self, CONNEXIONS, DEPART, Depart, Pas};
 use crate::flux::{Flot, Lien, Recue, Rep, avancer};
-use crate::pieces::{Joint, Piece};
+use crate::pieces::{Joint, Piece, sobre};
 use crate::porte::{self, Attente, Entre, Mot, Passage, Reglage, Sans};
 use crate::trame::{Recu, Secret, Sortie};
 use crate::vues::{self, Groupes};
@@ -35,10 +35,13 @@ use shhdrop_messagerie::fichiers::{Original, Quoi, Reponse as RepFichier, Transf
 use shhdrop_messagerie::inscription::Inscription;
 use shhdrop_messagerie::preuve::Reconnue;
 use shhdrop_messagerie::session::{Ordre, Veille, refusee};
+use shhdrop_messagerie::traces::photo_sobre;
 use shhdrop_messagerie::{Ik, Issue, compte, hasard, hors_ligne, profil, suppression};
-use shhdrop_salon::{GesteGroupe, Minuteur, SortePiece, lire_lien, nettoyer_nom_salon};
+use shhdrop_salon::{GesteGroupe, Minuteur, Motif, SortePiece, lire_lien, nettoyer_nom_salon};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
+
+mod moments;
 
 type C = contacts::Evenement;
 type D = discussions::Evenement;
@@ -127,6 +130,8 @@ enum Pour {
     SegmentEcrit(u64),
     Original(u64),
     SegmentHttp(u64),
+    MomentLu(u64),
+    MomentHttp(u64),
     /// Code des discussions cachées, compté avant d'être essayé.
     Code(u64, Zeroizing<String>),
     /// Geste gardé ici, à dire une fois sur le disque.
@@ -138,6 +143,9 @@ enum Pour {
 /// Demande faite à la machine, et à qui la rendre.
 enum Demande {
     Ecran(u64),
+    /// Moment public : sa réponse, ou ce qui se regarde.
+    Moment(u64),
+    Publier(u64),
     Ouvrir,
     Relever,
     /// Recherche d'un compte, puis demande de contact avec ce message.
@@ -175,7 +183,7 @@ enum Fini {
     Cle(u64, Result<(Zeroizing<String>, bool), Mot>),
     CodeDonne(u64, Result<(String, u64), Mot>),
     Supprime(u64, Result<(), Mot>),
-    Copiee(u64, Ik, Id, Option<Neuf>, u8),
+    Copiee(u64, Ik, Id, Result<Neuf, Mot>, u8),
     /// Vrai : l'original est à sa place, le message peut repartir.
     Retrouve(u64, Ik, Id, bool),
     Ouverte(u64, Option<Secret>),
@@ -210,6 +218,7 @@ struct Tenue {
     /// Pièces copiées que leur message ne nomme pas encore.
     copiees: BTreeSet<(Ik, Id)>,
     recues: Vec<DemandeRecue>,
+    moments: moments::Moments,
     /// Brouillons, favoris, catégories : l'écran les lit, pas la tête.
     local: Option<Secret>,
     cachees: Cachees,
@@ -415,6 +424,11 @@ fn octets<const N: usize>(s: Option<&str>) -> Option<[u8; N]> {
     unb64u(s?).ok()?.try_into().ok()
 }
 
+fn rep_http(r: Option<Recue>) -> RepFichier {
+    let (statut, octets) = r.map_or((None, Vec::new()), |r| (Some(r.statut), r.corps));
+    RepFichier::Http { statut, octets }
+}
+
 fn mot_contact(e: &contacts::Erreur) -> Mot {
     use contacts::Erreur as E;
     match e {
@@ -424,6 +438,8 @@ fn mot_contact(e: &contacts::Erreur) -> Mot {
         E::Absent | E::DemandeInconnue => "absent",
         E::DejaDemande | E::DejaRecue { .. } | E::EnCours => "deja",
         E::SansJeton => "limite",
+        E::Traces => "traces",
+        E::Conversations(conversations::Erreur::FichierPlein) => "plein",
         _ => "refuse",
     }
 }
@@ -1204,7 +1220,14 @@ impl Tete {
             }
             _ => {}
         }
-        let photo = r.octets("o").map(|o| o.to_vec());
+        let mut joint = r.octets("o");
+        let mut photo = None;
+        if quoi == "photo_groupe" {
+            photo = joint.take().map(|o| o.to_vec());
+            if photo.as_ref().is_some_and(|o| !photo_sobre(o)) {
+                return Some(Err("traces"));
+            }
+        }
         let demande = self.lien.prendre().numero();
         let ik = || octets(r.mot("ik"));
         let id = || octets(r.mot("id"));
@@ -1611,6 +1634,17 @@ impl Tete {
                 ik: ik()?,
                 id: id(),
             }),
+            "publier_moment" | "reprendre_moment" | "moments" | "ouvrir_moment" | "mes_moments"
+            | "supprimer_moment" | "contester_moment" | "signaler_moment" => {
+                suite = match quoi {
+                    "publier_moment" | "reprendre_moment" => Demande::Publier(n),
+                    _ => Demande::Moment(n),
+                };
+                match self.geste_moment(demande, quoi, r, joint)? {
+                    Ok(e) => contact(C::Moment(e)),
+                    Err(e) => return Some(Err(e)),
+                }
+            }
             "lus" => {
                 let ids = r.liste("ids")?.iter().map(|x| octets(x.as_str()));
                 let (ik, ids) = (ik()?, ids.collect::<Option<Vec<Id>>>()?);
@@ -1684,16 +1718,8 @@ impl Tete {
 
     /// Ce qui est joint est d'abord scellé ici, en entier ; le message ne part qu'ensuite. Un gros fichier reste où il est.
     fn joindre(&mut self, n: u64, r: &mut Recu) -> Option<Result<(), Mot>> {
-        let (joint, taille) = match r.octets("o") {
-            Some(o) => {
-                let taille = o.len() as u64;
-                (Joint::Ici(o), taille)
-            }
-            None => (
-                Joint::Fichier(r.mot("chemin")?.to_owned()),
-                r.entier("taille")?,
-            ),
-        };
+        let o = r.octets("o");
+        let (joint, taille) = Joint::lire(r, o)?;
         let (ik, minuteur) = (octets(r.mot("ik"))?, r.entier("minuteur")?.try_into().ok()?);
         let sorte = match r.mot("sorte")? {
             "fichier" => SortePiece::Fichier,
@@ -1715,6 +1741,16 @@ impl Tete {
         let (l, p) = (self.lien.clone(), Piece::nouvelle(k, &ik, &id));
         self.ici.copiees.insert((ik, id));
         self.lancer(Box::pin(async move {
+            let video = match sorte {
+                SortePiece::Image => Some(false),
+                SortePiece::Video => Some(true),
+                _ => None,
+            };
+            if let Some(video) = video
+                && let Err(e) = sobre(&l, &joint, taille, video).await
+            {
+                return Fini::Copiee(n, ik, id, Err(e), minuteur);
+            }
             let quoi = match joint {
                 Joint::Fichier(chemin) if taille > PETIT_MAX => {
                     let vu = l.original(&chemin).await.filter(|x| x.0 == taille);
@@ -1743,7 +1779,7 @@ impl Tete {
                     })
                 }
             };
-            Fini::Copiee(n, ik, id, quoi, minuteur)
+            Fini::Copiee(n, ik, id, quoi.ok_or("stockage"), minuteur)
         }));
         Some(Ok(()))
     }
@@ -1772,15 +1808,18 @@ impl Tete {
         Some(Ok(()))
     }
 
-    fn copiee(&mut self, n: u64, ik: Ik, piece: Id, quoi: Option<Neuf>, minuteur: u8) {
+    fn copiee(&mut self, n: u64, ik: Ik, piece: Id, quoi: Result<Neuf, Mot>, minuteur: u8) {
         // Une déconnexion a pu se glisser pendant la copie.
         if !self.ici.copiees.contains(&(ik, piece)) {
             return self.rater(n, "absent");
         }
-        let Some(quoi) = quoi else {
-            self.ici.copiees.remove(&(ik, piece));
-            self.balayer();
-            return self.rater(n, "stockage");
+        let quoi = match quoi {
+            Ok(quoi) => quoi,
+            Err(e) => {
+                self.ici.copiees.remove(&(ik, piece));
+                self.balayer();
+                return self.rater(n, e);
+            }
         };
         let demande = self.lien.prendre().numero();
         self.demandes
@@ -2807,6 +2846,10 @@ impl Tete {
             Some(Demande::Ecran(n) | Demande::Ajouter(n, ..) | Demande::Lier(n, ..)) => {
                 self.rendre(n, r, |()| json!({}));
             }
+            Some(Demande::Moment(n)) => self.fin_moment(demande, n, r.map(|()| json!({}))),
+            Some(Demande::Publier(n)) => {
+                self.publie(n, r.map(|()| json!({})));
+            }
             Some(Demande::EnLigne(n)) => {
                 self.rendre(n, r, |()| json!({}));
                 self.relever();
@@ -2899,8 +2942,7 @@ impl Tete {
     fn contact(&mut self, a: contacts::Action) {
         use contacts::Action as Q;
         match a {
-            // Aucun écran ne les demande encore.
-            Q::Moment(_) => {}
+            Q::Moment(a) => self.moment(a),
             Q::Requete { requete, quoi } => {
                 let n = match self.a_part() {
                     None => self.lien.prendre().http(&quoi),
@@ -3330,10 +3372,14 @@ impl Tete {
                 Evenement::Discussions(D::Fichier { demande, reponse })
             }
             Pour::SegmentHttp(demande) => {
-                let (statut, octets) =
-                    http.map_or((None, Vec::new()), |r| (Some(r.statut), r.corps));
-                let reponse = RepFichier::Http { statut, octets };
+                let reponse = rep_http(http);
                 Evenement::Discussions(D::Fichier { demande, reponse })
+            }
+            Pour::MomentLu(demande) => {
+                return self.reponse_moment(demande, RepFichier::Lu(octets));
+            }
+            Pour::MomentHttp(demande) => {
+                return self.reponse_moment(demande, rep_http(http));
             }
             Pour::Signature(demande) => {
                 let preuve = octets.map(|o| (self.reglage.puce, o.to_vec()));

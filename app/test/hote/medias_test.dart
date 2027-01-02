@@ -46,7 +46,7 @@ void main() {
       await a.joins(ib, Piece.galerie);
       a.regle(a.reglages.choisit(Choix.delai, 0));
       await attend(() => a.reglages.rang(Choix.delai) == 0, 'verrou immédiat');
-      final image = File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png').readAsBytesSync();
+      final image = File('test/hote/vignette.webp').readAsBytesSync();
       ma
         ..image = image
         ..pendant = () async {

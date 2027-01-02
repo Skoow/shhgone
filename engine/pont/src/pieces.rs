@@ -1,10 +1,13 @@
 //! Photos, vocaux et fichiers sur le disque : un dossier par pièce, un enregistrement scellé par segment.
 use crate::coffret::{Cle, Coffret};
 use crate::flux::Lien;
-use crate::trame::Secret;
+use crate::porte::Mot;
+use crate::trame::{Recu, Secret};
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::fichier::{plage, segments_utiles};
 use shhdrop_messagerie::Ik;
+use shhdrop_messagerie::discussions::PETIT_MAX;
+use shhdrop_messagerie::traces::Traces;
 use zeroize::Zeroizing;
 
 pub type Id = [u8; 16];
@@ -20,6 +23,46 @@ pub struct Piece {
 pub enum Joint {
     Fichier(String),
     Ici(Secret),
+}
+
+impl Joint {
+    /// Ce qui est joint à la demande `r`, et sa taille ; `o` : ses octets, s'ils y sont.
+    pub fn lire(r: &Recu, o: Option<Secret>) -> Option<(Self, u64)> {
+        Some(match o {
+            Some(o) => {
+                let taille = o.len() as u64;
+                (Self::Ici(o), taille)
+            }
+            None => (
+                Self::Fichier(r.mot("chemin")?.to_owned()),
+                r.entier("taille")?,
+            ),
+        })
+    }
+}
+
+/// Refuse « traces » la photo ou la vidéo qui dit d'où elle vient. Seul ce qui n'est ni l'image ni le son est lu.
+pub async fn sobre(l: &Lien, joint: &Joint, taille: u64, video: bool) -> Result<(), Mot> {
+    const PAS: u64 = 256 << 10;
+    let (mut t, mut de) = (Traces::nouveau(video), 0);
+    while de < taille {
+        let a = (de + PAS).min(taille);
+        let lu;
+        let o = match joint {
+            Joint::Ici(o) => o.get(de as usize..a as usize),
+            Joint::Fichier(chemin) => {
+                lu = match taille > PETIT_MAX {
+                    true => l.lire_original(chemin, de, a).await,
+                    false => l.lire_source(chemin, de, a).await,
+                };
+                lu.as_ref().map(|o| &o[..])
+            }
+        };
+        let o = o.filter(|o| o.len() as u64 == a - de).ok_or("stockage")?;
+        t.lire(o).map_err(|_| "traces")?;
+        de = a.saturating_add(t.sauter());
+    }
+    t.finir().map_err(|_| "traces")
 }
 
 impl Piece {
