@@ -43,7 +43,8 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
   - **Durée selon l'offre** (7 et 15 jours) : il donne 3 jours à tous. Il lui faut un droit anonyme qui dise l'offre sans dire le compte ; ni format ni route aujourd'hui.
   - **« Vu par »** : ni format ni route aujourd'hui. L'app ne peut rien montrer pour un Moment public.
   - **Contester** : la clé publique du propriétaire n'est pas encore dans l'app, comme pour tout signalement.
-  Dépend du téléphone : appareil photo et vidéos, aucun code natif encore. D'ici là, un Moment s'écrit ou se dessine ; une vidéo reçue ne se montre pas.
+  Appareil photo et vidéo faits, sans dépendance (`docs/conception/specs/2027-01-02-camera-et-video-design.md`) ; à essayer sur de vrais
+  téléphones (§5) : l'iPhone n'a jamais filmé. Manquent la vidéo choisie dans la galerie et la marque « Prise à l'instant ».
 - **Photo ou vidéo choisie comme document** : si elle dit où elle a été prise, l'app demande « Envoyer sans le lieu » ou « Envoyer tel quel » (fait). Pour un autre fichier (PDF, Word), l'app ne cherche pas et
   ne promet rien. À vérifier sur de vrais téléphones : un HEIC d'iPhone, et Android, qui peut retirer le lieu lui-même avant de donner le fichier.
 - **Adresses sur le téléphone** (D42-275) : étudier la Base Adresse Nationale par région (taille, licence, recherche hors ligne).
