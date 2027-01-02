@@ -128,7 +128,7 @@ func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, site bool, now time.Tim
 }
 
 // Session : la session du jeton, ou ErrSession (inconnue, échue : la ligne est alors effacée), ou ErrEffacer (téléphone
-// déconnecté) ou ErrSupprime (téléphone d'un compte supprimé), qui n'obtiennent rien d'autre.
+// déconnecté), ErrSupprime (téléphone d'un compte supprimé) ou ErrDisparu, qui n'obtiennent rien d'autre.
 // Chaque usage recule l'échéance (au plus une fois par jour) et note vu_mois du compte (au plus une fois par mois).
 func (s *Service) Session(jeton [32]byte) (Courante, error) {
 	now := s.now()
@@ -139,13 +139,10 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 		FROM sessions s JOIN comptes c ON c.h = s.h WHERE s.t_v=?`, tv[:]).Scan(
 		(*octets16)(&c.H), &creeMois, &expire, &c.Site, &vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
-		var supprime bool
+		var supprime int
 		err := s.lecture.QueryRow(`SELECT supprime FROM a_effacer WHERE t_v=?`, tv[:]).Scan(&supprime)
-		if err == nil && supprime {
-			return Courante{}, ErrSupprime
-		}
 		if err == nil {
-			return Courante{}, ErrEffacer
+			return Courante{}, [...]error{ErrEffacer, ErrSupprime, ErrDisparu}[supprime]
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return Courante{}, err

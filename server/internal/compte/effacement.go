@@ -101,9 +101,9 @@ var crochetEffacer func()
 
 // Effacer : passe quotidienne (janitor), par lots : comptes sans usage depuis 13 mois ou bloqués par un bannissement
 // depuis BlocageJours jours pleins (leurs passkeys et sessions partent par cascade ; notés dans la file des comptes
-// effacés ; le pseudo d'un inactif est gardé PseudoGardeJours jours), identités ajoutées échues (avec KeyPackages et
-// demandes ; notées, pseudo gardé de même, permis à rendre), pseudos libérés et sessions échus, demandes de contact de plus de
-// DemandesJours jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés, sans aucun identifiant.
+// effacés ; le pseudo d'un inactif est gardé PseudoGardeJours jours, et son téléphone
+// l'apprendra : ErrDisparu), identités ajoutées échues (avec KeyPackages et demandes ; notées, pseudo gardé de même,
+// permis à rendre), pseudos libérés et sessions échus, demandes de contact de plus de DemandesJours jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés, sans aucun identifiant.
 func (s *Service) Effacer(now time.Time) (int, error) {
 	defer s.vider()
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
@@ -117,17 +117,24 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 		// garder : pseudos des lignes effacées ; vide : aucun.
 		garder, effacer string
 		avant           int64
-		compte, permis  bool
+		// permis : à rendre ; disparu : le téléphone l'apprend (ErrDisparu).
+		compte, permis, disparu bool
 	}{
-		{`SELECT p_exact, ?` + inactifs, `DELETE FROM comptes WHERE rowid IN (SELECT rowid` + inactifs + `) RETURNING h`, seuil, true, false},
-		{"", `DELETE FROM comptes WHERE h IN (SELECT h FROM bannis WHERE ` + finBlocage + ` LIMIT ?) RETURNING h`, jourDebutEchu(now), true, false},
-		{`SELECT p_exact, ?` + echues, `DELETE FROM annuaire WHERE id IN (SELECT id` + echues + `) RETURNING id`, j, false, true},
+		{`SELECT p_exact, ?` + inactifs, `DELETE FROM comptes WHERE rowid IN (SELECT rowid` + inactifs + `) RETURNING h`, seuil, true, false, true},
+		{"", `DELETE FROM comptes WHERE h IN (SELECT h FROM bannis WHERE ` + finBlocage + ` LIMIT ?) RETURNING h`, jourDebutEchu(now), true, false, false},
+		{`SELECT p_exact, ?` + echues, `DELETE FROM annuaire WHERE id IN (SELECT id` + echues + `) RETURNING id`, j, false, true, false},
 	} {
 		for n := effacerLot; n == effacerLot; {
 			var hs [][16]byte
 			err := s.tx(func(tx *sql.Tx) error {
 				if l.garder != "" {
 					if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) `+l.garder, finGarde(now), l.avant, effacerLot); err != nil {
+						return err
+					}
+				}
+				if l.disparu {
+					if _, err := tx.Exec(`INSERT OR IGNORE INTO a_effacer(t_v, supprime, lots) SELECT t_v, 2, 0 FROM appareils
+						WHERE t_v IS NOT NULL AND h NOT IN (SELECT h FROM bannis WHERE h IS NOT NULL) AND h IN (SELECT h`+inactifs+`)`, l.avant, effacerLot); err != nil {
 						return err
 					}
 				}

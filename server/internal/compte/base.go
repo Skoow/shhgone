@@ -48,7 +48,7 @@ import (
 // demandé, passkey à retirer (cred) ; effacée dès qu'il est fait, refusé, annulé ou perdu.
 // a_effacer : empreinte du jeton de session d'un téléphone déconnecté, qui doit tout effacer à son prochain contact ;
 // supprime 1 : son compte est supprimé ; lots : lots de laissez-passer qu'il peut encore demander pour prévenir ses
-// contacts (PrendreLot). Sans lien avec le compte, sans date ; effacée quand le téléphone l'a fait.
+// contacts (PrendreLot) ; 2 : effacé faute d'usage (ErrDisparu). Sans lien avec le compte, sans date ; effacée quand le téléphone l'a fait.
 // comptes.cle : 1, clé de récupération à changer (geste demandé avec elle refusé) ; 2, renouvelée depuis le site avec
 // une seule preuve. passkeys.seule : ajoutée depuis le site avec une seule preuve.
 // bannis_passkeys : SHA-256 de l'identifiant (cred_e, 32) de chaque passkey du compte banni, refusée à l'inscription
@@ -366,7 +366,7 @@ func coffreCheck(col string) string {
 // numéro (lu par deploy/integrite.sh). 25 : annuaire.prolongee ; 26 : clés des jetons d'espace ;
 // 27 : sessions sans persistante ; 28 : un seul jour de changement de pseudo ; 29 : motifs 7 et 8 d'un Moment ;
 // 30 : permis d'identité.
-const VersionBase = 30
+const VersionBase = 31
 
 // schemaProlongee : prolongations d'une identité jetable (annuaire.ProlongationsMax au plus) ; mois de création de chaque
 // identité, depuis janvier 1970 (0 : inconnu), attesté par annuaire.Age.
@@ -404,6 +404,14 @@ INSERT INTO moments SELECT * FROM moments_avant;
 INSERT INTO signalements_moments SELECT * FROM signalements_avant;
 DROP TABLE signalements_avant;
 DROP TABLE moments_avant`
+
+// schemaDisparu : a_effacer.supprime 2 : compte effacé faute d'usage. Seule preuve que ce téléphone en ait.
+var schemaDisparu = `CREATE TABLE a_effacer_neuve(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
+  supprime INTEGER NOT NULL CHECK(supprime IN (0,1,2)),
+  lots INTEGER NOT NULL CHECK(lots BETWEEN 0 AND 6*(supprime=1))) WITHOUT ROWID;
+INSERT INTO a_effacer_neuve SELECT * FROM a_effacer;
+DROP TABLE a_effacer;
+ALTER TABLE a_effacer_neuve RENAME TO a_effacer`
 
 // JoursExercice : durée d'un exercice des permis d'identité, compté en jours UTC depuis 1970 (annuaire/permis.go).
 const JoursExercice = 28
@@ -444,7 +452,7 @@ var ErrBaseVersion = errors.New("comptes.db créée par une autre version de Shh
 	"(réinstaller cette version ; ne jamais effacer cette base, elle garde les comptes)")
 
 // schemas : schéma de départ (version 24), puis une étape par version.
-var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs, schemaPermis}
+var schemas = []string{schemaComptes, schemaProlongee, schemaEspace, schemaSessions, schemaPseudo, schemaMotifs, schemaPermis, schemaDisparu}
 
 // OuvrirBase ouvre (ou crée) comptes.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {

@@ -99,6 +99,8 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusUnauthorized, "refus")
 	case errors.Is(err, compte.ErrSupprime):
 		writeErr(w, http.StatusUnauthorized, "supprime")
+	case errors.Is(err, compte.ErrDisparu):
+		writeErr(w, http.StatusUnauthorized, "disparu")
 	case errors.Is(err, compte.ErrSorte):
 		writeErr(w, http.StatusForbidden, "sorte")
 	case errors.Is(err, compte.ErrAttestationRequise):
@@ -323,13 +325,13 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 }
 
 // deconnexion : signout {} → {} ; aussi la réponse d'un téléphone qui a reçu l'ordre d'effacer (401 effacer ou supprime) et
-// l'a fait.
+// l'a fait, ou l'a su (disparu).
 func (a compteAPI) deconnexion(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
 	c, err := a.sessionPuis(r, func() error { return lire(w, r, &b, maxJSON) })
 	if err == nil {
 		err = a.c.Deconnexion(c)
-	} else if errors.Is(err, compte.ErrEffacer) || errors.Is(err, compte.ErrSupprime) {
+	} else if errors.Is(err, compte.ErrEffacer) || errors.Is(err, compte.ErrSupprime) || errors.Is(err, compte.ErrDisparu) {
 		tok, _ := headerSecret(r, "X-Shh-Session")
 		err = a.c.EffacementFait([32]byte(tok))
 	}

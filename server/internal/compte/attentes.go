@@ -52,6 +52,8 @@ var (
 	// ErrSupprime : compte supprimé. Le téléphone efface aussi ses messages chez ses contacts (D42-236), puis se déconnecte
 	// (EffacementFait).
 	ErrSupprime = errors.New("supprime")
+	// ErrDisparu : compte effacé faute d'usage ; le téléphone garde ce qu'il a.
+	ErrDisparu = errors.New("disparu")
 )
 
 // Attente : la demande en cours ; Fin en secondes Unix ; Accord : le geste peut se faire ; Passkey : celle à retirer

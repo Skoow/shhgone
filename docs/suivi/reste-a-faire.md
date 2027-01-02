@@ -143,6 +143,8 @@ message protégé), barre « Hors contacts », Famille, écran d'enregistrement 
   aucune sonnerie.
 - Moyen, **permis d'identité** (`docs/conception/specs/2027-01-02-permis-identites-design.md`) : le serveur est prêt et accepte encore une création sans permis
   (`permisExige`, `server/internal/annuaire/permis.go`). Reste le moteur (§4 de la conception), puis retirer ce passage avant d'ouvrir les identités ajoutées.
+- Moyen, **compte banni ou disparu** (`docs/conception/specs/2027-01-02-compte-banni-disparu-design.md`) : « Ce compte n'existe plus » ne doit plus venir que de 401 `disparu`
+  (moteur) ; le serveur retire ensuite numéro et coffre de la réponse à l'app. Au propriétaire : le lien « Conditions » sur la page du banni (§4).
 - Faible : pages d'un document (PDF) à rendre par le téléphone.
 - Dans la maquette, pas dans l'app : se réécouter avant d'envoyer un vocal, tenir le micro et glisser, ouvrir une photo ou un vocal reçu à vue unique (attendent la lecture
   du son et des photos par l'hôte) ; proposition « On dirait un code » au-dessus de la saisie ; photo protégée avant l'envoi.

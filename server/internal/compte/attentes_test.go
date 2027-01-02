@@ -544,3 +544,42 @@ func TestTelephoneRallumeApresLaSuppression(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// « Ce compte n'existe plus » : dit au seul téléphone d'un compte effacé faute d'usage, jusqu'à ce qu'il l'acquitte. Ni un
+// compte banni, ni un téléphone remplacé, ni une session échue, ni un jeton inconnu, ni une base rétablie n'y mènent.
+func TestDisparu(t *testing.T) {
+	b := nouveauBanc(t)
+	s, banni, autre := b.scene(t, "lea"), b.scene(t, "bob"), b.scene(t, "zoe")
+	b.ban(t, banni.h, 6)
+	exiger := func(quand string, jeton [32]byte, veut error) {
+		t.Helper()
+		if _, err := b.s.Session(jeton); !errors.Is(err, veut) {
+			t.Fatal(quand, ":", err, ", attendu", veut)
+		}
+	}
+	b.clk.Add(8 * 24 * time.Hour)
+	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	exiger("banni puis effacé", banni.app, ErrSession)
+	b.clk.Add(12 * 30 * 24 * time.Hour)
+	b.db.Exec(`UPDATE comptes SET vu_mois=? WHERE h=?`, moisDe(b.clk.Now()), autre.h[:])
+	b.clk.Add(75 * 24 * time.Hour)
+	exiger("session échue", autre.site, ErrSession)
+	exiger("jeton inconnu", alea32(), ErrSession)
+	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	for range 2 {
+		exiger("effacé faute d'usage", s.app, ErrDisparu)
+	}
+	exiger("son navigateur", s.site, ErrSession)
+	exiger("compte encore là", autre.app, ErrSession)
+	if err := PrendreLot(b.db, b.db, b.s.Partie(s.app)); !errors.Is(err, ErrSupprime) {
+		t.Fatal("laissez-passer :", err)
+	}
+	if err := b.s.EffacementFait(s.app); err != nil {
+		t.Fatal(err)
+	}
+	exiger("acquitté", s.app, ErrSession)
+}

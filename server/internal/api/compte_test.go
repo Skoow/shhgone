@@ -719,3 +719,18 @@ func TestDemandeRefuseePuisDeuxPreuves(t *testing.T) {
 	expect(t, poste(S, "phone/close", map[string]any{"passkey": false}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(b.session)}), 401, `{"error":"effacer"}`)
 }
+
+// 401 disparu : compte effacé faute d'usage ; signout acquitte, puis le jeton n'est plus qu'inconnu.
+func TestSessionDisparue(t *testing.T) {
+	e := newEnvCompte(t)
+	j := rnd(32)
+	tv := sha256.Sum256(j)
+	if _, err := e.cdb.Exec(`INSERT INTO a_effacer(t_v, supprime, lots) VALUES(?, 2, 0)`, tv[:]); err != nil {
+		t.Fatal(err)
+	}
+	S := map[string]string{"X-Shh-Session": enc.EncodeToString(j)}
+	etat := req{method: "GET", path: "/api/account", hdr: S}
+	expect(t, e.do(etat), 401, `{"error":"disparu"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: S, body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(etat), 401, `{"error":"session"}`)
+}
