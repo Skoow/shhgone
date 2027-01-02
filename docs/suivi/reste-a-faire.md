@@ -41,7 +41,9 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 ## 3. Vraie app : suivre la maquette
 
-Dans l'ordre. Décisions D42-309 à D42-322.
+Dans l'ordre. Décisions D42-309 à D42-322. Fait le 2 janvier : quatre onglets, en-tête, menu du compte, « + », feuille « Ajouter un contact », grille des Moments, `age.dart`
+retiré. Ordre conseillé ensuite : 1) dernière maquette du haut, des feuilles et du bouclier ; 2) lecteur des Moments ; 3) fiche en cartes ; 4) Paramètres et Aide ;
+5) plusieurs documents, compte bloqué ; 6) photo de profil (le pont l'a, écran à brancher).
 - **Disposition** : onglets Appels, Moments, Carte, Discussions ; plus d'onglet Contacts ni Réglages. Haut des pages flottant, nacré, la liste passe dessous, même hauteur partout : compte à gauche, titre, loupe, notes
   (un point), ajout de contact (nombre des demandes). Menu du compte : nom de compte sous chaque identité, Paramètres. Légère ombre sous chaque ligne ; cadre derrière les photos d'un groupe.
 - **Feuilles** : « Nouvelle discussion » (Groupe et Canal en deux grandes touches, cinq favoris en couleur sur une ligne, écrire, appeler et vidéo pour chacun), « Nouvel appel », « Ajouter un contact »
@@ -51,7 +53,7 @@ Dans l'ordre. Décisions D42-309 à D42-322.
 - **Moments** : Tous, À voir, Les miens ; lecteur ; éteints : ni onglet, ni geste, ni publication, ni lecture.
 - **Fiche et Paramètres** en cartes, icônes sans couleur, « Nettoyer la discussion » en bas ; Aide avec journal de débogage, tous ses textes dans l'app, sans lien vers un site (conditions en entier).
 - **Envois** : plusieurs photos, vidéos et documents d'un coup ; accès du téléphone demandés à la création et revus à l'ouverture ; documents envoyés tels quels, sans le lieu si le réglage le dit.
-- **Compte banni ou effacé** : une page seule, motif seulement, aucun autre compte sur ce téléphone. Retirer `app/lib/commun/age.dart`.
+- **Compte banni ou effacé** : une page seule, motif seulement, aucun autre compte sur ce téléphone.
 - **iPhone** : vraie barre de verre d'Apple, pas une imitation. Fluidité du verre à mesurer sur un Android modeste.
 - **Hors réseau** (D42-311, `2027-01-02-hors-reseau-design.md`) : fait, essayé contre le vrai serveur (`app/test/hote/hors_reseau_test.dart`). Reste : signaler une personne n'est pas gardé ; essais sur de vrais téléphones.
 
@@ -104,6 +106,7 @@ Un bouton non branché ne se montre pas (`Fonction` et `branchees`, `app/lib/mod
 - Conception à tenir à jour en codant : écarts DEC §14 dans MSG, MSG §7, format `demande-v1`.
 
 - Essais de l'app : reconstruire le pont et le serveur avant `test/hote` ; le serveur refuse de démarrer sous 2 Gio libres (`TMPDIR=/dev/shm/…`) ; `ecrans_test` dépasse 10 min, à lancer par moitiés (`--total-shards 2`).
+- `flutter analyze` modifie `app/analysis_options.yaml` : à rétablir avant de committer. Dans les essais, `accueil(t)` ferme Paramètres avant de changer d'onglet ; `test/hote` a besoin de l'outil `semer`.
 - Pièges du serveur : toute nouvelle map se déclare en spécification §9.5 et dans `server/internal/stats_test.go` ; un push de code annule la CI en cours ; le nom de compte d'un dossier « Nous contacter » est
   déclaré par l'app, ne jamais agir sur un compte d'après lui ; son journal n'accepte qu'une écriture (JSON compact, ordre fixe).
 
