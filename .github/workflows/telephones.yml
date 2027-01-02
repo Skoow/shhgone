@@ -9,15 +9,20 @@ on:
         description: "Relever les empreintes des dépendances de Gradle (après un changement de version)"
         type: boolean
         default: false
+      verre:
+        description: "Seulement le verre du système sur un simulateur : captures et fluidité"
+        type: boolean
+        default: false
   schedule:
     - cron: "52 1 * * *"
 concurrency:
-  group: telephones-${{ inputs.empreintes }}
+  group: telephones-${{ inputs.empreintes }}-${{ inputs.verre }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   android:
+    if: ${{ !inputs.verre }}
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     steps:
@@ -145,8 +150,9 @@ jobs:
           xcrun simctl list devices available
       - run: flutter config --no-analytics && cd app && flutter pub get --enforce-lockfile
       - name: Moteur
-        run: app/outils/moteur.sh ios && app/outils/moteur.sh simulateur
+        run: ${{ inputs.verre && ':' || 'app/outils/moteur.sh ios' }} && app/outils/moteur.sh simulateur
       - name: App pour iPhone, sans signature
+        if: ${{ !inputs.verre }}
         working-directory: app
         run: |
           flutter build ios --release --no-codesign --no-pub
@@ -156,4 +162,4 @@ jobs:
         run: |
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last.udid')
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
-          app/outils/essai_iphone.sh "$id"
+          app/outils/${{ inputs.verre && 'verre_iphone' || 'essai_iphone' }}.sh "$id"

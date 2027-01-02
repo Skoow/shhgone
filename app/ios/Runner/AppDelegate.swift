@@ -39,6 +39,7 @@ import UniformTypeIdentifiers
       medias, prise.textures(), FlutterMethodChannel(name: "shhgone/camera", binaryMessenger: prise.messenger()))
     let lecteur = Lecteur(prise.textures())
     self.lecteur = lecteur
+    prise.register(FabriqueBarre(prise.messenger()), withId: "shhgone/barre")
     FlutterMethodChannel(name: "shhgone/lecteur", binaryMessenger: prise.messenger())
       .setMethodCallHandler(lecteur.traite)
     FlutterMethodChannel(name: "shhgone/abri", binaryMessenger: prise.messenger()).setMethodCallHandler {
@@ -49,6 +50,9 @@ import UniformTypeIdentifiers
     FlutterMethodChannel(name: "shhgone/systeme", binaryMessenger: prise.messenger()).setMethodCallHandler {
       [weak self] appel, rend in
       switch appel.method {
+      case "verre":
+        if #available(iOS 26, *) { return rend(true) }
+        return rend(false)
       case "partage": Self.partage(appel.arguments as? String ?? "")
       // Les permissions s'y redonnent.
       case "reglages": URL(string: UIApplication.openSettingsURLString).map { UIApplication.shared.open($0) }

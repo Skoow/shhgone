@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../commun/avatar.dart';
+import '../commun/barre_systeme.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
@@ -90,6 +91,42 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
     Onglet.reglages => const EcranReglages(),
   };
 
+  Widget _notre(Source s, List<Onglet> l) => Positioned(
+    left: 12,
+    right: 12,
+    bottom: margeBas(context),
+    child: momentsOuverts(s)
+        ? _Hisse(
+            onHisse: () => nouveauMoment(context),
+            child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient, poignee: true),
+          )
+        : _Barre(l, ici: _ici, onVa: _va, onTient: _tient),
+  );
+
+  Widget _systeme(Source s, List<Onglet> l) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 49 + MediaQuery.paddingOf(context).bottom,
+    child: BarreSysteme(
+      [
+        for (final o in l)
+          (
+            nom: o.nom,
+            dit: _annonce(s, o).$2,
+            icone: o.icone,
+            plein: o == Onglet.carte ? o.icone : '${o.icone}!',
+            nombre: o == _ici ? 0 : _annonce(s, o).$1,
+            alerte: o == Onglet.appels,
+          ),
+      ],
+      ici: l.indexOf(_ici),
+      onVa: (n) => _va(l[n]),
+      onTient: (n) => _tient(l[n])?.call(),
+      onHisse: momentsOuverts(s) ? () => nouveauMoment(context) : null,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context);
@@ -129,22 +166,37 @@ class _CoquilleState extends State<Coquille> with SingleTickerProviderStateMixin
                 ),
               ),
           if (!_choisit)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: margeBas(context),
-              child: momentsOuverts(s)
-                  ? _Hisse(
-                      onHisse: () => nouveauMoment(context),
-                      child: _Barre(l, ici: _ici, onVa: _va, onTient: _tient, poignee: true),
-                    )
-                  : _Barre(l, ici: _ici, onVa: _va, onTient: _tient),
+            ValueListenableBuilder(
+              valueListenable: BarreSysteme.la,
+              builder: (_, systeme, _) => systeme ? _systeme(s, l) : _notre(s, l),
             ),
         ],
       ),
     );
   }
 }
+
+/// Ce qu'un onglet annonce : un nombre, et de quoi.
+(int, String) _annonce(Source s, Onglet o) {
+  switch (o) {
+    case Onglet.appels:
+      final n = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque && !s.cachee(a.avec)).length;
+      return (n, n > 0 ? 'Appels, $n manqué${n > 1 ? 's' : ''}' : o.nom);
+    case Onglet.contacts:
+      final n = s.demandes.length;
+      return (n, n > 0 ? 'Contacts, $n demande${n > 1 ? 's' : ''}' : o.nom);
+    case Onglet.reglages:
+      final n = _autres(s).fold(0, (n, i) => n + i.nonLus);
+      return (n, n > 0 ? 'Réglages, $n non lus sur les autres identités' : o.nom);
+    case _:
+      return (0, o.nom);
+  }
+}
+
+List<Identite> _autres(Source s) => [
+  for (final i in s.identites)
+    if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,
+];
 
 /// La barre tirée vers le haut par sa poignée, depuis n'importe quel onglet, ouvre l'appareil photo d'un Moment.
 class _Hisse extends StatefulWidget {
@@ -238,12 +290,7 @@ class _Barre extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Donnees.of(context), c = Th.of(context);
-    final manques = s.appels.where((a) => a.neuf && a.sens == SensAppel.manque && !s.cachee(a.avec)).length;
-    final demandes = s.demandes.length;
-    final autres = [
-      for (final i in s.identites)
-        if (i.personne.id != s.moi.id && i.nonLus > 0 && !i.horsLigne) i,
-    ];
+    final autres = _autres(s);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -292,14 +339,7 @@ class _Barre extends StatelessWidget {
                           for (final o in onglets)
                             Expanded(
                               child: Touche(
-                                nom: switch (o) {
-                                  Onglet.appels when manques > 0 => 'Appels, $manques manqué${manques > 1 ? 's' : ''}',
-                                  Onglet.contacts when demandes > 0 =>
-                                    'Contacts, $demandes demande${demandes > 1 ? 's' : ''}',
-                                  Onglet.reglages when autres.isNotEmpty =>
-                                    'Réglages, ${autres.fold(0, (n, i) => n + i.nonLus)} non lus sur les autres identités',
-                                  _ => o.nom,
-                                },
+                                nom: _annonce(s, o).$2,
                                 choisi: o == ici,
                                 onTap: () => onVa(o),
                                 onLongPress: onTient(o),
@@ -309,16 +349,7 @@ class _Barre extends StatelessWidget {
                                         autres,
                                         ici: o == ici,
                                       )
-                                    : _Onglet(
-                                        o,
-                                        ici: o == ici,
-                                        nombre: switch (o) {
-                                          _ when o == ici => 0,
-                                          Onglet.appels => manques,
-                                          Onglet.contacts => demandes,
-                                          _ => 0,
-                                        },
-                                      ),
+                                    : _Onglet(o, ici: o == ici, nombre: o == ici ? 0 : _annonce(s, o).$1),
                               ),
                             ),
                         ],

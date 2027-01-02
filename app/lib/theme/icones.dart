@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
+
 import 'package:flutter/widgets.dart';
 
 import 'trace.dart';
@@ -70,6 +73,15 @@ class _Pinceau extends CustomPainter {
 
   @override
   bool shouldRepaint(_Pinceau o) => o.nom != nom || o.couleur != couleur || o.gras != gras;
+}
+
+/// Une icône en PNG, noire sur rien, 26 points à trois pixels le point : le système la teinte.
+Future<Uint8List> imageIc(String nom) async {
+  const cote = 78.0;
+  final f = PictureRecorder();
+  _Pinceau(nom, const Color(0xFF000000)).paint(Canvas(f), const Size.square(cote));
+  final i = await f.endRecording().toImage(cote.toInt(), cote.toInt());
+  return (await i.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List();
 }
 
 /// Un œil dont la pupille est un 1 : à voir ou à écouter une seule fois.

@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'commun/barre_systeme.dart';
 import 'commun/composants.dart';
 import 'commun/donnees.dart';
 import 'commun/route.dart';
@@ -80,6 +81,7 @@ class _CadreState extends State<_Cadre> {
   @override
   void initState() {
     super.initState();
+    BarreSysteme.cherche().ignore();
     _clarte.setMethodCallHandler((a) async => _clarteChange(a.arguments as bool?));
     _clarte.invokeMethod<bool>('opaque').then(_clarteChange).ignore();
   }
