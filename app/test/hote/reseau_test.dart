@@ -93,6 +93,28 @@ void main() {
     expect(dits, isEmpty);
   });
 
+  test('un numéro repris pendant que l\'ancienne connexion se ferme ne coupe pas la nouvelle', () async {
+    var n = 0;
+    s.listen((q) async {
+      n++;
+      (await WebSocketTransformer.upgrade(q)).listen((_) {});
+    });
+    final ouvertes = <int>[], fermees = <int>[];
+    Future<void> ouvre(int i) => r.ouvre(1, ouverte: () => ouvertes.add(i), recu: (_) {}, ferme: (_) => fermees.add(i));
+    await ouvre(1);
+    r.quitte(1);
+    await ouvre(2);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(
+      [n, ouvertes, fermees],
+      [
+        2,
+        [1, 2],
+        isEmpty,
+      ],
+    );
+  });
+
   test('un segment voyage sans rien du compte, jusqu\'à la taille attendue', () async {
     final vus = <HttpHeaders>[], ports = <int>{};
     s.listen((q) async {

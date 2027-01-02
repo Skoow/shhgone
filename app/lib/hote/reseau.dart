@@ -27,7 +27,9 @@ class Reseau {
   final String _app;
   static const _version = 'X-Shh-App-Version';
   final _ws = <int, WebSocket>{};
-  final _voulues = <int>{};
+
+  /// Un numéro peut servir de nouveau avant que l'ancienne connexion ait fini de se fermer.
+  final _voulues = <int, Object>{};
 
   /// Le serveur répond, ou non depuis [_doute] : une reprise plus courte ne se dit pas.
   void Function(bool)? onEtat;
@@ -122,10 +124,12 @@ class Reseau {
     required void Function(Uint8List) recu,
     required void Function(int code) ferme,
   }) async {
-    _voulues.add(c);
+    final elle = _voulues[c] = Object();
+    bool voulue() => identical(_voulues[c], elle);
     void finie(int code) {
+      if (!voulue()) return;
       _ws.remove(c);
-      if (!_voulues.remove(c)) return;
+      _voulues.remove(c);
       _vu(false);
       ferme(code);
     }
@@ -141,7 +145,7 @@ class Reseau {
     } on Exception {
       return finie(1006);
     }
-    if (!_voulues.contains(c)) return unawaited(w.close());
+    if (!voulue()) return unawaited(w.close());
     // Deux pings sans réponse, et la connexion est tenue pour morte : 40 s au plus.
     w.pingInterval = const Duration(seconds: 20);
     _ws[c] = w;
@@ -165,7 +169,7 @@ class Reseau {
   void ferme() {
     onEtat = null;
     _coupure?.cancel();
-    _voulues.toList().forEach(quitte);
+    _voulues.keys.toList().forEach(quitte);
     _http.close(force: true);
     _boites.close(force: true);
     _fichiers.close(force: true);
