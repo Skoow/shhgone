@@ -424,7 +424,6 @@ class _ConversationState extends State<_Conversation> {
   }
 
   Future<void> _galerie(Discussion d) async {
-    if (!_s.sait(Fonction.relecture)) return _s.joins(d.id, Piece.galerie);
     final p = await _s.choisisPhoto();
     if (p != null && mounted) await relisPhoto(context, d, p);
   }

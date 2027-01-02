@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io' show Directory, File, FileSystemException;
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:ui' show ImageDescriptor, ImmutableBuffer;
 
@@ -9,7 +11,7 @@ import 'package:flutter/widgets.dart' hide Action;
 import '../commun/qr.dart';
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
-import '../modele/source.dart' show Bannissement, Fonction, Piece, Suite;
+import '../modele/source.dart' show Bannissement, Fonction, Suite;
 import '../modele/sursis.dart';
 import '../theme/couleurs.dart';
 import 'appels.dart';
@@ -19,6 +21,7 @@ import 'medias.dart';
 import 'moteur.dart' show Action, horloge;
 import 'plateforme.dart';
 import 'sans_moteur.dart';
+import 'traces.dart';
 
 /// Vient d'un autre téléphone : une image illisible, ou si grande qu'elle épuiserait la mémoire une fois
 /// dépliée, ne se montre pas. Seul son en-tête est lu. L'app n'envoie rien de plus grand.
@@ -812,8 +815,8 @@ class SourceMoteur extends SansMoteur {
   }
 
   /// Un geste dont l'écran dit l'échec : ce qui tarde se dit en haut, jusqu'à la réponse.
-  Future<bool> _attends(String quoi, [Action champs = const {}]) =>
-      _montre(_fais(quoi, champs, null, () => suite?.call(Suite.tardive)));
+  Future<bool> _attends(String quoi, [Action champs = const {}, Uint8List? octets]) =>
+      _montre(_fais(quoi, champs, octets, () => suite?.call(Suite.tardive)));
 
   Future<bool> _montre(Future<bool> geste) async {
     var tarde = false;
@@ -828,8 +831,8 @@ class SourceMoteur extends SansMoteur {
   }
 
   /// Un geste sans écran à lui : son échec se dit aussi en haut.
-  Future<bool> _agis(String quoi, [Action champs = const {}]) async {
-    final fait = await _attends(quoi, champs);
+  Future<bool> _agis(String quoi, [Action champs = const {}, Uint8List? octets]) async {
+    final fait = await _attends(quoi, champs, octets);
     if (!fait) suite?.call(Suite.ratee);
     return fait;
   }
@@ -1521,9 +1524,9 @@ class SourceMoteur extends SansMoteur {
         'minuteur': _minuteur(discussion),
       });
     }
-    if (c is Photo && c.image != null) await _joint(discussion, c.image!, 'photo.jpg', 'image/jpeg', 'image');
+    if (c is Photo && !await envoiePhoto(discussion, c)) suite?.call(Suite.ratee);
     if (c is Vocal) await _ecrisVocal(discussion, c);
-    if (c is Document && !c.vueUnique) await _ecrisFichier(discussion, c);
+    if (c is Document && !c.vueUnique && !await _ecrisFichier(discussion, c)) suite?.call(Suite.ratee);
     if (c is! Texte) return;
     final soi = _soi;
     final debut = this.discussion(discussion)?.debut;
@@ -1579,6 +1582,38 @@ class SourceMoteur extends SansMoteur {
     return false;
   }
 
+  @override
+  Future<bool> envoiePhoto(String discussion, Photo p) async {
+    final o = await _sobre(p.image!);
+    return o != null && await _montre(_joint(discussion, o, 'photo.jpg', 'image/jpeg', 'image'));
+  }
+
+  /// Sans lieu ni appareil, et au plus de la taille qu'un autre téléphone montre ; rien si elle ne se lit pas.
+  Future<Uint8List?> _sobre(Uint8List o, {bool vignette = false}) async {
+    try {
+      if (vignette) return await _vignette(o);
+      return estJpeg(o) && await montrable(o) ? photoSobre(o) : await _medias.redessine(o);
+    } on FormatException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// La plus grande qui tient dans ce que le moteur permet pour un groupe.
+  Future<Uint8List> _vignette(Uint8List o) async {
+    var cote = 256, v = await _medias.redessine(o, cote: cote);
+    while (v.length > 7500 && cote > 64) {
+      v = await _medias.redessine(o, cote: cote = cote * 3 ~/ 4);
+    }
+    return v;
+  }
+
+  Future<bool> changePhotoGroupe(String groupe, Uint8List photo) async {
+    final o = await _sobre(photo, vignette: true);
+    return o != null && await _agis('photo_groupe', {'ik': groupe}, o);
+  }
+
   /// Le fichier [chemin] que la personne a choisi : copié ici, scellé, puis envoyé ; gros, lu à sa place pendant l'envoi. [sorte] : `image`,
   /// `video`, `vocal` ou `fichier`.
   Future<bool> envoieFichier(
@@ -1589,16 +1624,37 @@ class SourceMoteur extends SansMoteur {
     required int taille,
     required String sorte,
     Duration? duree,
-  }) => _fais('joindre', {
-    'ik': discussion,
-    'chemin': chemin,
-    'nom': nom,
-    'mime': mime,
-    'taille': taille,
-    'sorte': sorte,
-    'duree': ?duree?.inMilliseconds,
-    'minuteur': _minuteur(discussion),
-  });
+  }) => _sansTrace(
+    chemin,
+    sorte,
+    (chemin) => _fais('joindre', {
+      'ik': discussion,
+      'chemin': chemin,
+      'nom': nom,
+      'mime': mime,
+      'taille': taille,
+      'sorte': sorte,
+      'duree': ?duree?.inMilliseconds,
+      'minuteur': _minuteur(discussion),
+    }),
+  );
+
+  /// Une vidéo part d'une copie sans lieu ni appareil, effacée ensuite ; le reste, tel quel.
+  Future<bool> _sansTrace(String chemin, String sorte, Future<bool> Function(String) part) async {
+    if (sorte != 'video') return part(chemin);
+    final d = await Directory.systemTemp.createTemp('film');
+    try {
+      final f = await File(chemin).copy('${d.path}/film');
+      await Isolate.run(() => videoSobre(f));
+      return await part(f.path);
+    } on FormatException {
+      return false;
+    } on FileSystemException {
+      return false;
+    } finally {
+      await d.delete(recursive: true);
+    }
+  }
 
   Future<bool> _ecrisFichier(String discussion, Document d) => envoieFichier(
     discussion,
@@ -1643,16 +1699,15 @@ class SourceMoteur extends SansMoteur {
 
   /// Le sélecteur du système a pu faire verrouiller l'app : la photo attend que la porte se rouvre.
   @override
-  Future<void> joins(String discussion, Piece p) async {
-    if (p != Piece.galerie) return;
+  Future<Photo?> choisisPhoto() async {
     final compte = moi.compte;
     try {
       final o = await _medias.photo();
-      if (o == null) return;
+      if (o == null) return null;
       await _ouverte();
-      if (moi.compte == compte) await ecris(discussion, Photo(o));
+      return moi.compte == compte ? Photo(o) : null;
     } on PlatformException {
-      // Illisible : rien ne part.
+      return null;
     }
   }
 

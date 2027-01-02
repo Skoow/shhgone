@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../commun/annonce.dart';
 import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
@@ -199,7 +200,7 @@ class _Relecture extends StatefulWidget {
 class _RelectureState extends State<_Relecture> {
   final _mot = TextEditingController();
   late var _p = widget.p;
-  var _modifie = false;
+  var _modifie = false, _part = false;
 
   @override
   void dispose() {
@@ -207,14 +208,24 @@ class _RelectureState extends State<_Relecture> {
     super.dispose();
   }
 
+  Future<void> _envoie(bool une) async {
+    final s = Donnees.lis(context), nav = Navigator.of(context), page = ModalRoute.of(context);
+    setState(() => _part = true);
+    final fait = await s.envoiePhoto(widget.d.id, une ? _p.avec(vueUnique: true) : _p.avec(mot: _mot.text.trim()));
+    if (!mounted) return;
+    if (fait) {
+      nav
+        ..popUntil((r) => r == page)
+        ..pop();
+      return;
+    }
+    setState(() => _part = false);
+    dit(context, '${_p.film == null ? 'Photo' : 'Vidéo'} non envoyée, à refaire', icone: 'x-circle');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = Donnees.lis(context);
-    void part(bool une) {
-      Navigator.of(context).pop();
-      s.ecris(widget.d.id, une ? _p.avec(vueUnique: true) : _p.avec(mot: _mot.text.trim()));
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -230,10 +241,17 @@ class _RelectureState extends State<_Relecture> {
                 })
               : null,
         ),
-        Case(
-          child: Champ(texte: _mot, indice: 'Ajouter un mot', nom: "Mot sous l'image", max: 300),
+        if (s.sait(Fonction.motPhoto))
+          Case(
+            child: Champ(texte: _mot, indice: 'Ajouter un mot', nom: "Mot sous l'image", max: 300),
+          ),
+        IgnorePointer(
+          ignoring: _part,
+          child: Envois(
+            onUneFois: s.sait(Fonction.vueUnique) ? () => _envoie(true) : null,
+            onEnvoie: () => _envoie(false),
+          ),
         ),
-        Envois(onUneFois: s.sait(Fonction.vueUnique) ? () => part(true) : null, onEnvoie: () => part(false)),
       ],
     );
   }

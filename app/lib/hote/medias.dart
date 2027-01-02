@@ -7,6 +7,9 @@ abstract interface class Medias {
   /// ni date, ni appareil. Rien : abandon.
   Future<Uint8List?> photo();
 
+  /// Une image prise ou faite dans l'app, redessinée de la même façon, [cote] points au plus.
+  Future<Uint8List> redessine(Uint8List o, {int cote = 2048});
+
   /// Un fichier choisi dans le sélecteur du système, laissé où il est : [lis] le rouvre par sa `ref`. Rien : abandon.
   Future<({String ref, String nom, int taille})?> document();
 
@@ -43,6 +46,9 @@ class MediasNatifs implements Medias {
 
   @override
   Future<Uint8List?> photo() => _canal.invokeMethod('photo');
+  @override
+  Future<Uint8List> redessine(Uint8List o, {int cote = 2048}) async =>
+      (await _canal.invokeMethod<Uint8List>('redessine', {'o': o, 'cote': cote}))!;
   @override
   Future<({String ref, String nom, int taille})?> document() async {
     final d = await _canal.invokeMapMethod<String, Object>('document');

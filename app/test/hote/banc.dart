@@ -320,6 +320,11 @@ class MediasEssai implements Medias {
     return image;
   }
 
+  /// L'image rendue par le système ; rien : celle qu'on lui donne.
+  Uint8List? redessinee;
+  @override
+  Future<Uint8List> redessine(Uint8List o, {int cote = 2048}) async => redessinee ?? o;
+
   /// Le fichier que la personne choisit, où un chemin ne mène pas : `choisi:` puis son chemin ; `perdu` : l'accès est retiré.
   File? choisi;
   var perdu = false, lectures = 0;
@@ -423,15 +428,6 @@ extension SansEcran on SourceMoteur {
 
   Future<Action> auMoteur(String quoi, [Action champs = const {}, Uint8List? o]) =>
       _hotes[this]!.demande(quoi, champs, o);
-
-  Future<bool> changePhotoGroupe(String groupe, Uint8List photo) async {
-    try {
-      await auMoteur('photo_groupe', {'ik': groupe}, photo);
-      return true;
-    } on Refus {
-      return false;
-    }
-  }
 }
 
 Matcher refus(String mot) => throwsA(isA<Refus>().having((r) => r.mot, 'mot', mot));

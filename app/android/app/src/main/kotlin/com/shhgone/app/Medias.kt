@@ -58,6 +58,7 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
     override fun onMethodCall(appel: MethodCall, rend: MethodChannel.Result) {
         when (appel.method) {
             "photo" -> choisir(rend)
+            "redessine" -> activite.hors(fil, rend) { redessiner(appel.argument("o")!!, appel.argument("cote")!!) }
             "document" -> choisirDocument(rend)
             "lis" -> activite.hors(lecture, rend) {
                 lire(appel.argument("ref")!!, appel.argument<Number>("de")!!.toLong(), appel.argument("n")!!)
@@ -135,21 +136,23 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
         if (code != PHOTO) return
         val rend = photo.also { photo = null } ?: return
         val uri = donnees?.data ?: return rend.success(null)
-        activite.hors(fil, rend) { redessiner(uri) }
+        activite.hors(fil, rend) {
+            // Une autre app peut répondre à la place du sélecteur : jamais un fichier d'ici.
+            require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+            redessiner(resolveur.openInputStream(uri)!!.use { it.readBytes() }, COTE)
+        }
     }
 
-    private fun redessiner(uri: Uri): ByteArray {
-        // Une autre app peut répondre à la place du sélecteur : jamais un fichier d'ici.
-        require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+    private fun redessiner(o: ByteArray, cote: Int): ByteArray {
         val image = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolveur, uri)) { d, i, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(o))) { d, i, _ ->
                 val (l, h) = i.size.width to i.size.height
-                val e = echelle(l, h)
+                val e = echelle(l, h, cote)
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 d.setTargetSize(max(1, (l * e).toInt()), max(1, (h * e).toInt()))
             }
         } else {
-            lireAncien(uri)
+            lireAncien(o, cote)
         }
         val b = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
         Canvas(b).apply {
@@ -159,21 +162,20 @@ class Medias(private val activite: Activity) : MethodChannel.MethodCallHandler {
         return ByteArrayOutputStream().also { check(b.compress(Bitmap.CompressFormat.JPEG, 85, it)) }.toByteArray()
     }
 
-    private fun echelle(l: Int, h: Int) = min(1f, COTE / max(l, h).toFloat())
+    private fun echelle(l: Int, h: Int, cote: Int) = min(1f, cote / max(l, h).toFloat())
 
     /** Avant Android 9, l'image se réduit et se redresse à la main. */
-    private fun lireAncien(uri: Uri): Bitmap {
+    private fun lireAncien(octets: ByteArray, cote: Int): Bitmap {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        fun lis() = resolveur.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
+        fun lis() = BitmapFactory.decodeByteArray(octets, 0, octets.size, o)
         lis()
-        o.inSampleSize = max(1, max(o.outWidth, o.outHeight) / COTE)
+        o.inSampleSize = max(1, max(o.outWidth, o.outHeight) / cote)
         o.inJustDecodeBounds = false
         val b = lis()!!
-        val sens = resolveur.openInputStream(uri)!!.use {
-            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        }
+        val sens = ExifInterface(octets.inputStream())
+            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         val m = Matrix().apply {
-            echelle(b.width, b.height).let { setScale(it, it) }
+            echelle(b.width, b.height, cote).let { setScale(it, it) }
             postRotate(when (sens) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f

@@ -19,6 +19,9 @@ final class Medias: NSObject {
     let a = appel.arguments as? [String: Any] ?? [:]
     switch appel.method {
     case "photo": choisis(rend)
+    case "redessine":
+      guard let o = (a["o"] as? FlutterStandardTypedData)?.data, let cote = a["cote"] as? Int else { return rend(nil) }
+      hors(fil, rend) { FlutterStandardTypedData(bytes: try self.redessine(o, cote)) }
     case "document": choisisDocument(rend)
     case "lis":
       guard let ref = a["ref"] as? String, let de = a["de"] as? Int, let n = a["n"] as? Int else { return rend(nil) }
@@ -72,14 +75,14 @@ final class Medias: NSObject {
     photo = nil
     guard let p else { return rend(nil) }
     _ = p.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { o, _ in
-      hors(self.fil, rend) { FlutterStandardTypedData(bytes: try self.redessine(o.exige())) }
+      hors(self.fil, rend) { FlutterStandardTypedData(bytes: try self.redessine(o.exige(), 2048)) }
     }
   }
 
-  private func redessine(_ o: Data) throws -> Data {
+  private func redessine(_ o: Data, _ cote: Int) throws -> Data {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-      kCGImageSourceThumbnailMaxPixelSize: 2048,
+      kCGImageSourceThumbnailMaxPixelSize: cote,
     ]
     let s = try CGImageSourceCreateWithData(o as CFData, nil).exige()
     let i = UIImage(cgImage: try CGImageSourceCreateThumbnailAtIndex(s, 0, options as CFDictionary).exige())

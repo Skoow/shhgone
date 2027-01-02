@@ -8,7 +8,7 @@ import 'outils.dart';
 /// Chaque fonction de l'hôte, où la trouver, et ce qui ne doit pas s'y voir tant qu'elle n'est pas branchée.
 final _ou = <Fonction, (Chemin, Finder Function())>{
   Fonction.photos: (ecrans['joindre']!, () => find.bySemanticsLabel(RegExp(r'^Photo(, vidéo)?$'))),
-  Fonction.relecture: (ecrans['envoiephoto']!, () => find.text('Toucher pour ouvrir')),
+  Fonction.motPhoto: (ecrans['envoiephoto']!, () => _nom("Mot sous l'image")),
   Fonction.telechargePhoto: (ecrans['photovue']!, () => find.text('Télécharger')),
   Fonction.videos: (ecrans['joindre']!, () => _nom('Photo, vidéo')),
   Fonction.camera: (ecrans['conversation']!, () => _nom('Appareil photo')),

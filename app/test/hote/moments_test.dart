@@ -3,8 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart' show decodeImageFromList;
+import 'package:shhgone/hote/medias.dart';
 import 'package:shhgone/hote/moteur.dart';
 import 'package:shhgone/hote/source_moteur.dart';
+import 'package:shhgone/hote/traces.dart';
 import 'package:shhgone/modele/modele.dart';
 
 import 'banc.dart';
@@ -19,14 +22,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final sauf = [serveurBinaire, pont, telephoneBinaire].contains(null) ? 'make test-hotes' : false;
 
-  Future<(Serveur, SourceMoteur, SourceMoteur)> deux() async {
+  Future<(Serveur, SourceMoteur, SourceMoteur)> deux([
+    List<Medias> medias = const [MediasNatifs(), MediasNatifs()],
+  ]) async {
     final srv = await Serveur.lance(moments: true);
     addTearDown(srv.ferme);
     final l = <SourceMoteur>[];
-    for (final nom in ['alice_z', 'bruno_z']) {
+    for (final (i, nom) in ['alice_z', 'bruno_z'].indexed) {
       final t = await TelephoneEssai.allume(srv);
       addTearDown(t.eteins);
-      final s = await ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont, essais: true);
+      final s = await ouvreEssai(site: srv.site, plateforme: t, medias: medias[i], bibliotheque: pont, essais: true);
       expect(await s.compteLibre(nom), isTrue);
       await s.creeCompte(nom);
       await s.clefGardee();
@@ -150,6 +155,60 @@ void main() {
       await attend(() => b.messages(a.moi.id).length == 2, 'fichiers');
       expect(b.messages(a.moi.id).map((m) => m.contenu), everyElement(isA<Document>()));
       await expectLater(a.auMoteur('photo_groupe', {'ik': ib}, photoSituee.readAsBytesSync()), refus('traces'));
+    },
+  );
+
+  test(
+    'l’app retire le lieu et l’appareil avant d’envoyer',
+    skip: sauf,
+    timeout: const Timeout(Duration(minutes: 3)),
+    () async {
+      final ma = MediasEssai(), mb = MediasEssai();
+      final (_, a, b) = await deux([ma, mb]);
+      final ia = a.moi.id, ib = b.moi.id;
+      final brute = photoSituee.readAsBytesSync();
+      Iterable<Photo> photos() => b.messages(ia).map((m) => m.contenu).whereType<Photo>();
+
+      // De la galerie, ou prise à l'instant.
+      expect(await a.envoiePhoto(ib, Photo(brute)), isTrue);
+      await attend(() => photos().lastOrNull?.image != null, 'photo');
+      final recue = photos().single.image!, image = await decodeImageFromList(recue);
+      expect((image.width, image.height), (1500, 3000));
+      expect(contient(recue, ascii.encode('ESSAI')), isFalse);
+
+      // Trop grande pour qu'on la montre, ou pas en JPEG : le système la redessine d'abord.
+      ma.redessinee = jpeg(List.filled(20, 1));
+      expect(await a.envoiePhoto(ib, Photo(File('test/hote/vignette.webp').readAsBytesSync())), isTrue);
+      await attend(() => photos().length == 2, 'redessinée');
+      // Illisible : rien ne part, et cela se sait.
+      expect(await a.envoiePhoto(ib, Photo(Uint8List.sublistView(brute, 0, brute.length ~/ 2))), isFalse);
+
+      expect(
+        await a.envoieFichier(
+          ib,
+          videoSituee.absolute.path,
+          nom: 'Film.mp4',
+          mime: 'video/mp4',
+          taille: videoSituee.lengthSync(),
+          sorte: 'video',
+        ),
+        isTrue,
+      );
+      await attend(() => b.messages(ia).length == 3, 'vidéo');
+      await attend(() => (b.messages(ia).last.contenu as Document).etat != EtatFichier.arrive, 'proposée');
+      b.telecharge(ia, b.messages(ia).last.id);
+      await attend(() => mb.dossier.containsKey('Film.mp4'), 'écrite');
+      final film = mb.dossier['Film.mp4']!;
+      expect(film, hasLength(videoSituee.lengthSync()));
+      expect(contient(videoSituee.readAsBytesSync(), ascii.encode('+48')), isTrue);
+      expect(contient(film, ascii.encode('+48')), isFalse);
+
+      // Photo du groupe.
+      final g = (await a.creeGroupe('Lac', {ib}))!;
+      ma.redessinee = photoSobre(brute);
+      expect(await a.changePhotoGroupe(g, brute), isFalse, reason: 'trop lourde');
+      ma.redessinee = jpeg(List.filled(20, 2));
+      expect(await a.changePhotoGroupe(g, brute), isTrue);
     },
   );
 }

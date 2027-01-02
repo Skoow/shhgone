@@ -73,6 +73,21 @@ void main() {
     expect((s.messages('max').last.contenu as Photo).vueUnique, isTrue);
   });
 
+  testWidgets('une photo refusée se dit, et reste là avec son mot', (t) async {
+    final s = await ouvre(t);
+    final n = s.messages('max').length;
+    await ecrans['envoiephoto']!(t);
+    await t.enterText(find.byType(EditableText).last, 'Vue du lac');
+    s.refuse = true;
+    await touche(t, 'Envoyer');
+    expect(find.text('Photo non envoyée, à refaire'), findsOne);
+    expect(find.text('Vue du lac'), findsOne);
+    s.refuse = false;
+    await touche(t, 'Envoyer');
+    expect(s.messages('max'), hasLength(n + 1));
+    expect(find.text('Toucher pour ouvrir'), findsNothing);
+  });
+
   testWidgets('rendez-vous sûr : demandé, accepté, prolongé, fini', (t) async {
     final s = await ouvre(t);
     RendezVous r() => s.messages('lina').last.contenu as RendezVous;

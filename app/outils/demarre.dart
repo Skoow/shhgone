@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show ImageByteFormat;
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -80,6 +80,13 @@ Future<void> _photo(Medias m) async {
   final p = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
   int rouge(int y) => p.getUint8((y * image.width + 500) * 4);
   _verifie(rouge(200) > 150 && rouge(1800) < 80, 'dans le bon sens');
+
+  // Une image faite dans l'app.
+  final f = PictureRecorder();
+  Canvas(f).drawPaint(Paint()..color = const Color(0xFFCC2200));
+  final png = (await (await f.endRecording().toImage(3000, 1500)).toByteData(format: ImageByteFormat.png))!;
+  final r = await m.redessine(png.buffer.asUint8List()), faite = await decodeImageFromList(r);
+  _verifie(r[0] == 0xff && r[1] == 0xd8 && faite.width == 2048 && faite.height == 1024, 'image de l’app, en JPEG');
 }
 
 Future<void> _vocal(Medias m) async {

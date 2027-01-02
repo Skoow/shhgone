@@ -43,7 +43,7 @@ void main() {
           s.messages(d).map((m) => m.contenu).whereType<T>().lastOrNull;
 
       // Abandon : rien ne part. Choisie pendant que l'app s'est verrouillée : elle attend la porte.
-      await a.joins(ib, Piece.galerie);
+      expect(await a.choisisPhoto(), isNull);
       a.regle(a.reglages.choisit(Choix.delai, 0));
       await attend(() => a.reglages.rang(Choix.delai) == 0, 'verrou immédiat');
       final image = File('test/hote/vignette.webp').readAsBytesSync();
@@ -55,10 +55,10 @@ void main() {
           }
           await attend(() => a.porte == Porte.verrouillee, 'verrouillée');
         };
-      final part = a.joins(ib, Piece.galerie);
+      final choix = a.choisisPhoto();
       await attend(() => a.porte == Porte.verrouillee, 'verrouillée');
       await a.entre();
-      await part;
+      expect(await a.envoiePhoto(ib, (await choix)!), isTrue);
       await attend(() => dernier<Photo>(b, ia)?.image != null, 'photo');
       expect(dernier<Photo>(b, ia)!.image, image);
       expect(b.messages(ia), hasLength(1));

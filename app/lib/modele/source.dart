@@ -17,7 +17,9 @@ typedef DemandeCode = Future<bool> Function(Future<bool> Function(String code) b
 enum Fonction {
   // dans une discussion
   photos,
-  relecture,
+
+  /// Un mot sous la photo.
+  motPhoto,
   telechargePhoto,
   videos,
   camera,
@@ -155,10 +157,13 @@ abstract class Source extends ChangeNotifier {
   void gardeBrouillon(String discussion, String texte);
   void ecris(String discussion, Contenu c, {String? repond});
 
-  /// Ouvre l'appareil photo ou la galerie du téléphone ; ce qui est choisi part dans la discussion.
-  void joins(String discussion, Piece p);
+  /// Faux : rien n'est parti.
+  Future<bool> envoiePhoto(String discussion, Photo p) async {
+    ecris(discussion, p);
+    return true;
+  }
 
-  /// Choisie dans la galerie, elle se revoit avant de partir par [ecris]. Rien : abandonné.
+  /// Choisie dans la galerie, elle se revoit avant de partir par [envoiePhoto]. Rien : abandonné.
   Future<Photo?> choisisPhoto() async => null;
 
   /// Rien : la personne n'a pas permis la caméra.

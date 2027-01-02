@@ -1465,6 +1465,9 @@ class SourceEssai extends Source {
     if (c is RendezVous) Timer(const Duration(seconds: 3), () => accepteVeille(discussion));
   }
 
+  @override
+  Future<bool> envoiePhoto(String discussion, Photo p) async => !refuse && await super.envoiePhoto(discussion, p);
+
   String _pose(String discussion, Contenu c, {String? repond, DateTime? prevu}) {
     final d = _discussions[discussion]!, n = maintenant, id = 'm${_suite++}', seul = d.notes;
     final etat = refuse
@@ -1543,8 +1546,6 @@ class SourceEssai extends Source {
     });
   }
 
-  @override
-  void joins(String discussion, Piece p) => ecris(discussion, Photo(paysage));
   @override
   Future<Photo?> choisisPhoto() async => Photo(paysage);
 
