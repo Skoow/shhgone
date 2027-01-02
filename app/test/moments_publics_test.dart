@@ -72,7 +72,10 @@ void main() {
 
   testWidgets('masqué, un Moment dit pourquoi et se conteste une fois', (t) async {
     final s = await ouvre(t);
-    await ecrans['momconteste']!(t);
+    await ecrans['mommasque']!(t);
+    expect(find.text('Masqué, encore 3 jours'), findsOne);
+    expect(find.text('Danger pour un enfant'), findsOne);
+    await touche(t, 'Contester');
     await t.enterText(find.byType(EditableText).last, 'Cette photo ne montre que mon chat.');
     await pose(t);
     s.refuse = true;

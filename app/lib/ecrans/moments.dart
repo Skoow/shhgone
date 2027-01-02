@@ -797,7 +797,8 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                           ),
                           Seconde(
                             (n) => Text(
-                              '${ilYa(m.heure, n)}${mien ? '' : ', encore ${rebours(m.fin.difference(n))}'}',
+                              '${_cache(m) ?? ilYa(m.heure, n)}'
+                              '${mien && _cache(m) == null ? '' : ', encore ${rebours(m.fin.difference(n))}'}',
                               style: _sous,
                             ),
                           ),
@@ -845,7 +846,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                     child: Wrap(
                       spacing: 8,
                       children: [
-                        if (_cache(m) case final e?) _Puce('eye-slash', [e, ?Moment.motifs[m.motif]].join('\u202F: ')),
+                        if (Moment.motifs[m.motif] case final e?) _Puce('flag', e),
                         if (m.contestation == Contestation.attend) const _Puce('clock', 'Contestation envoyée'),
                         if (m.contestation == Contestation.repondue) const _Puce('scales', 'Contestation examinée'),
                         if (m.etat == EtatMoment.visible)
@@ -876,7 +877,7 @@ class _VueState extends State<_Vue> with SingleTickerProviderStateMixin {
                                     ),
                                   ),
                           ),
-                        _Puce('hourglass-medium', _encore(m.fin.difference(s.maintenant))),
+                        if (_cache(m) == null) _Puce('hourglass-medium', _encore(m.fin.difference(s.maintenant))),
                       ],
                     ),
                   ),
