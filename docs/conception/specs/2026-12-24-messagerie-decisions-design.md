@@ -2209,3 +2209,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   trame de points légère (encre et uni abandonnés ; nacre seul, trame et bord à bord gardés à l'essai, `data-zone` et `data-bande`) ; légère ombre sous chaque
   ligne ; cadre derrière les photos d'un groupe ; cinq favoris sur une ligne ; QR code et scanner retirés du menu du compte (remplace D42-321) ; « Bloquer »
   dès la troisième demande de la même personne ; thème sombre : rien de clair dans le haut.
+- **D42-323** (2 janvier 2027), maquette faite : haut nacré avec trame légère, choix final. En descendant dans une page, il tient sur une ligne (54 px : photo,
+  filtres, gestes ; le titre s'efface) et redevient entier en remontant. La loupe s'élargit sur toute la ligne. « + » et nouvel appel en verre teinté (70 %).
+  Identité ouverte : coche dans un rond plein. Identité jetable : temps restant sous son nom ; le toucher propose 7 jours de plus, une seule fois (D42-303).
+  « Nouvelle discussion » : appeler et écrire, plus de vidéo ; « Nouvel appel » garde les trois.
+- **D42-324** (2 janvier 2027), appel d'un contact caché, iPhone fermé (proposé, à vérifier sur un vrai iPhone) : l'app ne demande pas de réveil d'appel pour la boîte
+  de cette conversation. Le serveur n'envoie donc pas de réveil PushKit, et Apple n'impose aucun écran. Le manqué est un message rangé, montré après le code.
+  Pareil pour un contact en sourdine : le serveur ne sait pas lequel des deux. L'appelant voit un téléphone éteint, comme aujourd'hui.
+- **D42-325** (2 janvier 2027), messages : ne plus pouvoir modifier un message lu est accepté, même si cela révèle la lecture ; l'écrire dans l'aide. Une citation reste
+  dans la réponse quand le message cité s'efface ; elle part avec la réponse. À trancher : message cité supprimé exprès par son auteur.

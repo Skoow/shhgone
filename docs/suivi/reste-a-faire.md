@@ -16,7 +16,7 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 ## 2. À décider avec le propriétaire
 
-1. **Haut des pages** : nacre avec trame légère, flottant, par défaut ; nacre seul, trame ou bord à bord à comparer (`data-zone=nacre|trame`, `data-bande=bord`). Choix final attendu.
+1. ~~Haut des pages~~ : choisi (D42-323).
 2. **Vidéo à 7 personnes au plus**, vocal à 8 ? Conseil : oui.
 3. **Paramètres communs à toutes les identités** ? Conseil : oui ; propres à chacune : nom, photo, contacts, discussions, bloqués, Moments. Exception possible : « Suis-je trouvable ? ».
 4. **Réponses aux Moments** : privées, publiques ou au choix de l'auteur ? Conseil : privées.
@@ -36,22 +36,24 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 15. **Sauvegarde locale chiffrée** au choix (D42-314) : conception à écrire, puis à montrer.
 16. **Limites hors réseau** (conception §4) : créer un groupe, un canal, une identité ou un lien, et demander à entrer, exigent le réseau ; un Moment repris un autre jour est refusé ; les gestes en attente
     ne sont pas listés ; supprimer le compte redemande la passkey au retour du réseau. Conseil : accepter.
-17. **Modifier un message** : le refus révèle qu'il est lu, même si l'autre cache « Vu » (règle : MSG l. 483 et 543). Conseil : garder, et l'écrire.
-18. **Message cité puis effacé** : montrer « Message effacé » dans la citation ? Conseil : oui.
+17. ~~Modifier un message~~ : accepté (D42-325) ; reste à l'écrire dans l'aide.
+18. **Message cité** : la citation reste dans la réponse (D42-325). Si l'auteur supprime exprès le message cité, montrer « Message supprimé » à la place ? Conseil : oui, sinon son texte survit chez l'autre.
 19. **Dossier « photo de moi »** : effacé après 30 jours sans décision du propriétaire (choix fait en codant, à valider).
-20. **iPhone, app fermée** : un appel réveille l'app par PushKit, qu'Apple oblige à afficher, même d'un contact caché. À résoudre avant les notifications.
+20. ~~Appel d'un contact caché, iPhone fermé~~ : pas de réveil d'appel pour sa boîte (D42-324), à coder avec les notifications et à vérifier sur un vrai iPhone.
 21. Plus petites : message protégé scellé pour la clé du visage et verrou (DEC D42-193, D42-195) ; « Hors ligne » après 7 jours ; effacement à distance depuis le site ; appels tout sur le
     port 443 ; couche post-quantique et débit constant des appels ; installer une version depuis le panneau, panneau sur téléphone ; idées (`2026-12-31-propositions.md`, `options-futures.md`).
 
 ## 3. Vraie app : suivre la maquette
 
-Dans l'ordre. Décisions D42-309 à D42-322. Fait le 2 janvier : quatre onglets, en-tête, menu du compte, « + », feuille « Ajouter un contact », grille des Moments, `age.dart`
+Dans l'ordre. Décisions D42-309 à D42-325. Fait le 2 janvier : quatre onglets, en-tête, menu du compte, « + », feuille « Ajouter un contact », grille des Moments, `age.dart`
 retiré. Ordre conseillé ensuite : 1) dernière maquette du haut, des feuilles et du bouclier ; 2) lecteur des Moments ; 3) fiche en cartes ; 4) Paramètres et Aide ;
 5) plusieurs documents, compte bloqué ; 6) photo de profil (pont : `photo_profil`, `photo_de` ; écran à brancher ; pas gardée hors réseau, `attente.rs`).
 - **Disposition** : onglets Appels, Moments, Carte, Discussions ; plus d'onglet Contacts ni Réglages. Haut des pages flottant, nacré, la liste passe dessous, même hauteur partout : compte à gauche, titre, loupe, notes
   (un point), ajout de contact (nombre des demandes). Menu du compte : nom de compte sous chaque identité, Paramètres. Légère ombre sous chaque ligne ; cadre derrière les photos d'un groupe.
 - **Feuilles** : « Nouvelle discussion » (Groupe et Canal en deux grandes touches, cinq favoris en couleur sur une ligne, écrire, appeler et vidéo pour chacun), « Nouvel appel », « Ajouter un contact »
   (recherche, Scanner, Mon QR code, demandes à accepter sur place, « Bloquer » dès la troisième demande de la même personne).
+- **En descendant**, le haut tient sur une ligne ; loupe animée ; « + » en verre teinté ; coche pleine et temps d'une jetable dans le menu du compte ; « Nouvelle discussion » : appeler, écrire (D42-323).
+- **Citation** gardée dans la réponse quand l'original s'efface (moteur : elle disparaît aujourd'hui).
 - **Conversation** : toujours une marge entre le dernier message et la barre, clavier ouvert compris (28 px dans la maquette).
 - **Bouclier « vérifié » sur toutes les photos d'une personne, partout**, carte et favoris compris ; jamais sur les petites photos d'un groupe.
 - **Moments** : Tous, À voir, Les miens ; lecteur ; éteints : ni onglet, ni geste, ni publication, ni lecture.

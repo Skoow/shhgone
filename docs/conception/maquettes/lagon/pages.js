@@ -10,8 +10,10 @@ const boutonAjout = () => { const n = demandes.length; return `<button class="aj
 const duoF = (l) => `<div class="duof">${l.map(([i, t, d]) => `<button ${d}><i>${ic(i)}</i><b>${t}</b></button>`).join("")}</div>`;
 const rondsF = (l) => `<div class="ronds4">${l.map(([i, t, d]) => `<button ${d}><i>${ic(i)}</i>${t}</button>`).join("")}</div>`;
 const chercheF = (s, t) => `<label class="cherche">${ic("magnifying-glass")}<input data-s="${s}" placeholder="${t}" aria-label="${t}" autocapitalize="off" autocomplete="off" spellcheck="false"></label>`;
-const gestesCt = (k) => `<button class="rond" data-va="conversation" data-q="${k}" aria-label="Écrire à ${NOMS[k]}">${ic("chat-circle-dots")}</button><button class="rond" data-va="appel" data-q="${k}" aria-label="Appeler ${NOMS[k]}">${ic("phone")}</button><button class="rond" data-va="appel" data-q="${k}" data-video="1" aria-label="Appel vidéo avec ${NOMS[k]}">${ic("video-camera")}</button>`;
-const listeCt = (q) => vus(CONTACTS).filter((k) => !partis.has(k) && (plat(NOMS[k]).includes(q) || compte(k).startsWith(q))).map((k) => `<div class="li">${avs(k)}<span class="m"><b>${nomc(k)}</b><span>@${compte(k)}</span></span>${gestesCt(k)}</div>`).join("") || `<p class="rien">Aucun contact</p>`;
+const gesteCt = { msg: (k) => `<button class="rond" data-va="conversation" data-q="${k}" aria-label="Écrire à ${NOMS[k]}">${ic("chat-circle-dots")}</button>`, tel: (k) => `<button class="rond" data-va="appel" data-q="${k}" aria-label="Appeler ${NOMS[k]}">${ic("phone")}</button>`, vid: (k) => `<button class="rond" data-va="appel" data-q="${k}" data-video="1" aria-label="Appel vidéo avec ${NOMS[k]}">${ic("video-camera")}</button>` };
+// Nouvelle discussion : appeler, puis écrire. Nouvel appel : les trois.
+const gestesCt = (k, appel) => (appel ? ["msg", "tel", "vid"] : ["tel", "msg"]).map((g) => gesteCt[g](k)).join("");
+const listeCt = (q, appel) => vus(CONTACTS).filter((k) => !partis.has(k) && (plat(NOMS[k]).includes(q) || compte(k).startsWith(q))).map((k) => `<div class="li">${avs(k)}<span class="m"><b>${nomc(k)}</b><span>@${compte(k)}</span></span>${gestesCt(k, appel)}</div>`).join("") || `<p class="rien">Aucun contact</p>`;
 
 // Désactivés, les Moments n'ont plus d'onglet.
 let momentsOn = true;
@@ -34,12 +36,18 @@ Object.assign(ACT, {
   fincherche(x, b) { const i = $("input", b.closest(".vp")); i.value = ""; SAISIE[i.dataset.s](x, i); i.blur(); },
   moncompte(x) {
     x.ferme(); const choix = { discussions: ["choisirdisc", "Sélectionner des conversations"], appels: ["choisirappels", "Sélectionner des appels"] }[x.nom];
-    x.el.insertAdjacentHTML("beforeend", `<div class="voile net clair"></div><div class="menu mapp mcpt" role="menu">${IDS.map((d, i) => `<button role="menuitemradio" aria-checked="${i === idc}" data-a="idchoix" data-i="${i}"><span class="avnb">${idav(i, 0, 0)}${i === idc ? "" : idnb(d)}</span><span>${esc(d.n)}<small>@${d.p}</small></span>${i === idc ? ic("check") : ""}</button>`).join("")}<hr>${choix ? `<button role="menuitem" data-a="${choix[0]}">${ic("check-circle")}<span>${choix[1]}</span></button>` : ""}<button role="menuitem" data-va="reglages">${ic("gear-six")}<span>Paramètres</span></button></div>`);
+    x.el.insertAdjacentHTML("beforeend", `<div class="voile net clair"></div><div class="menu mapp mcpt" role="menu">${IDS.map((d, i) => `<button role="menuitemradio" aria-checked="${i === idc}" data-a="idchoix" data-i="${i}"><span class="avnb">${idav(i, 0, 0)}${i === idc ? "" : idnb(d)}</span><span>${esc(d.n)}<small>@${d.p}</small></span>${i === idc ? `<i class="ici">${ic("check")}</i>` : ""}</button>${d.fin ? `<button role="menuitem" class="jetc" data-a="jetduree" data-i="${i}" aria-label="Encore ${resteT(d.fin)}. Ajouter du temps" style="--ci:${d.c};--p:${Math.max(.03, (d.fin - Date.now()) / d.dur).toFixed(2)}"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="8" pathLength="1"/></svg><span>${resteT(d.fin)}</span>${(d.prol || 0) < PROL_MAX ? ic("plus") : ""}</button>` : ""}`).join("")}<hr>${choix ? `<button role="menuitem" data-a="${choix[0]}">${ic("check-circle")}<span>${choix[1]}</span></button>` : ""}<button role="menuitem" data-va="reglages">${ic("gear-six")}<span>Paramètres</span></button></div>`);
   },
+  // Le temps d'une identité jetable, et la semaine de plus.
+  jetduree(x, b) {
+    const i = +b.dataset.i, d = IDS[i], fini = (d.prol || 0) >= PROL_MAX; x.ferme();
+    x.feuille(`<h2>${esc(d.n)}</h2><div class="jetf">${idav(i, 0, 0)}<b>${resteT(d.fin)}</b>${semaines(d)}<small>${fini ? "Prolongée. Supprimée à la fin." : "Prolongeable une fois. Supprimée à la fin."}</small></div>${fini ? gros("OK", "ferme") : gros("Ajouter 7 jours", "jetplus", "", `data-i="${i}"`)}`);
+  },
+  jetplus(x, b) { const d = IDS[b.dataset.i]; if ((d.prol || 0) >= PROL_MAX) return; d.prol = (d.prol || 0) + 1; d.fin += SEMAINE; d.dur = (d.prol + 1) * SEMAINE; ACT.jetduree(x, b); },
   nouveau(x) { x.feuille(`<h2>Nouvelle discussion</h2>${chercheF("pourappel", "Rechercher")}<div class="horsq0">${duoF([["users-three", "Groupe", 'data-a="nvgroupe"'], ["megaphone-simple", "Canal", 'data-a="nvcanal"']])}${favoris()}</div><div class="liste">${listeCt("")}</div>`); },
   ajoutct(x) { x.feuille(`<h2>Ajouter un contact</h2>${chercheF("ajoutct", "Nom de compte exact")}<div class="horsq0">${duoF([["scan", "Scanner", 'data-a="scanner"'], ["qr-code", "Mon QR code", 'data-a="moncode"']])}${demandes.length ? `<section class="demc"><h3 class="titreg">Demandes</h3><div class="gr">${demandes.map((d) => ligneDem(d)).join("")}</div></section>` : ""}</div><div class="liste" hidden></div><div class="resul"></div>`); },
   moncode(x) { x.ferme(); $(".menu", x.el)?.remove(); x.feuille(`<h2>Mon QR code</h2><div class="moncode"><div class="qrv"><span>${codeQR()}</span><svg aria-hidden="true"><rect pathLength="1"/><rect pathLength="1"/></svg></div><p><b>${esc(nomMoi)}</b>@${compte("moi")}</p><p class="qrd">${ic("arrows-clockwise")}<b></b></p></div>`); vieQR(x); },
-  nvappel(x) { x.feuille(`<h2>Nouvel appel</h2>${chercheF("pourappel", "Rechercher")}<div class="liste">${listeCt("")}</div>`); },
+  nvappel(x) { x.feuille(`<h2>Nouvel appel</h2>${chercheF("nvappel", "Rechercher")}<div class="liste">${listeCt("", 1)}</div>`); },
   muetf(x, b) { const m = (x.muet[x.qui] = !x.muet[x.qui]); b.setAttribute("aria-checked", m); $("i", b).innerHTML = ic(m ? "bell-slash" : "bell"); },
   filtrem(x, b) { filtreM = +b.dataset.i; relit(x); },
   momentsoui(x) { momentsOn = !momentsOn; poseOnglets(); relit(x); },
@@ -59,8 +67,23 @@ Object.assign(ACT, {
   journalok(x) { x.ferme(); x.dit("Journal envoyé", 0, 0, "check"); },
 });
 Object.assign(SAISIE, {
+  nvappel: (x, i) => { $(".feuille .liste", x.el).innerHTML = listeCt(plat(i.value.trim()), 1); },
   pourappel: (x, i) => { const q = plat(i.value.trim()), h = $(".feuille .horsq0", x.el); $(".feuille .liste", x.el).innerHTML = listeCt(q); if (h) h.hidden = !!q; },
   ajoutct: (x, i) => SAISIE.contact(x, i),
   appels: (x, i) => { const q = plat(i.value.trim()); $$(".appels .lia", x.el).forEach((l) => (l.hidden = !plat(NOMS[l.dataset.q]).includes(q))); $$(".appels .titreg", x.el).forEach((t) => { let n = t.nextElementSibling, vu = false; for (; n && !n.matches(".titreg"); n = n.nextElementSibling) vu ||= !n.hidden; t.hidden = !vu; }); },
   contacttexte: (x, i) => { $("[data-a=contactok]", x.el).disabled = i.value.trim().length < 3; },
 });
+
+// En descendant, le haut tient sur une ligne ; en remontant, ou tout en haut, il redevient entier.
+const hautVu = new WeakMap();
+document.addEventListener("scroll", (e) => {
+  const d = e.target; if (!(d instanceof Element) || !d.matches(".defile") || d.closest(".feuille,.trouve")) return;
+  const z = $(".zoneh", d.closest(".ecran")), y = d.scrollTop, v = hautVu.get(d); if (!z) return;
+  if (!v) return void hautVu.set(d, { y, pivot: y });
+  if (y < 24) return void (z.classList.remove("fine"), hautVu.set(d, { y, pivot: y }));
+  if (y >= d.scrollHeight - d.clientHeight) return;
+  if ((y - v.y) * (v.y - v.pivot) < 0) v.pivot = v.y;
+  v.y = y;
+  if (y - v.pivot > 28) z.classList.add("fine"); else if (v.pivot - y > 18) z.classList.remove("fine");
+}, { capture: true, passive: true });
+document.addEventListener("focusin", (e) => e.target.closest(".zoneh .cherche")?.closest(".zoneh").classList.remove("fine"));

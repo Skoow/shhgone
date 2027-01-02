@@ -69,7 +69,8 @@ Le pont dit au moteur qui est caché en ce moment (`Evenement::Taire`) : à l'ou
 - **Ne pas déranger** : le moteur ne le connaît pas, l'appelant voit la même chose. « Occupé » et « refusé » arrivent tout de suite : ils
   disent que le téléphone est allumé, pour un contact visible seulement.
 - **App fermée** : aucun appel n'arrive ni ne laisse de manqué, caché ou non, tant que les notifications n'existent pas. Elles ne devront rien
-  montrer pour un contact caché ; or un iPhone réveillé pour un appel (PushKit) doit afficher l'écran d'appel : à résoudre avant.
+  montrer pour un contact caché, or un iPhone réveillé pour un appel (PushKit) doit afficher l'écran d'appel : l'app ne demandera donc
+  aucun réveil d'appel pour la boîte d'un contact caché ou en sourdine (D42-324). À vérifier sur un vrai iPhone.
 
 ## 6. Ce que peut faire une app modifiée
 
