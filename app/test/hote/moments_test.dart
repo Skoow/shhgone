@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show decodeImageFromList;
 import 'package:shhgone/hote/medias.dart';
@@ -82,8 +82,8 @@ void main() {
           return {'texture': 1, 'largeur': 1280, 'hauteur': 720, 'tours': 1, 'duree': 80};
         },
       );
-      // Plus lourd que ce que le moteur ouvre d'un coup.
-      for (final n in [5000, 33 << 20]) {
+      // La plus lourde, celle de la plus longue durée.
+      for (final n in [5000, 30 << 20]) {
         final film = filmEssai(n), combien = b.messages(ia).length;
         expect(await a.envoiePhoto(ib, Photo(premiere, film: const Duration(seconds: 42), video: film)), isTrue);
         await attend(() => b.messages(ia).length > combien, 'message');
@@ -294,6 +294,11 @@ void main() {
       final (_, a, b) = await deux([ma, mb]);
       final ia = a.moi.id, ib = b.moi.id;
       final brute = photoSituee.readAsBytesSync();
+      // La première image d'une vidéo reçue : sans lecteur ici.
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('shhgone/lecteur'),
+        (_) async => throw PlatformException(code: 'refus'),
+      );
       Iterable<Photo> photos() => b.messages(ia).map((m) => m.contenu).whereType<Photo>();
 
       // De la galerie, ou prise à l'instant.
@@ -322,7 +327,7 @@ void main() {
         isTrue,
       );
       await attend(() => b.messages(ia).length == 3, 'vidéo');
-      await attend(() => (b.messages(ia).last.contenu as Document).etat != EtatFichier.arrive, 'proposée');
+      expect((b.messages(ia).last.contenu as Photo).film, isNotNull);
       b.telecharge(ia, b.messages(ia).last.id);
       await attend(() => mb.dossier.containsKey('Film.mp4'), 'écrite');
       final film = mb.dossier['Film.mp4']!;

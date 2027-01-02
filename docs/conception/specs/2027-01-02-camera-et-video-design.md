@@ -7,7 +7,7 @@
 | Règle | Comment | Limite |
 |---|---|---|
 | Image et film jamais en clair sur le disque ni dans la galerie | Le système rend la photo et les morceaux du film en mémoire ; le fichier MP4 s'y assemble, et la lecture s'y fait | La mémoire d'une app peut être écrite par le système (compression, échange) : hors de notre portée |
-| Caméra et micro coupés dès qu'on quitte l'écran ou l'app | Deux fois : par l'écran (fermé, app cachée, voilée ou verrouillée) et par le code natif (`onStop`, `didEnterBackground`) | Le film en cours s'arrête là ; ce qui est filmé est gardé jusque-là |
+| Caméra et micro coupés dès qu'on quitte l'écran ou l'app | Deux fois : par l'écran (fermé, app cachée, voilée ou verrouillée) et par le code natif (`onStop`, `didEnterBackground`) ; endormie, elle refuse une photo ou un film en retard | Le film en cours s'arrête là ; ce qui est filmé est gardé jusque-là |
 | Autorisation refusée : dite, avec un chemin | « Caméra non permise », bouton « Réglages » | Sans micro, la vidéo se fait sans son, et le dit |
 | Ni lieu, ni date, ni appareil | Photo redessinée ; film fait par notre code, sans les boîtes qui les disent ; le moteur revérifie et refuse (`traces.rs`) | Ce que l'image montre, et le bruit propre à un capteur, restent |
 
@@ -29,13 +29,15 @@ Aucune dépendance nouvelle.
 D'où `app/lib/hote/mp4.dart` : 220 lignes, le même code pour les deux systèmes, seulement les boîtes que le moteur
 accepte. Ce n'est pas un chiffrement : une erreur rend un film illisible, jamais lisible par un autre.
 
-Film : 1280 × 720, 30 images par seconde, 4 Mbit/s au plus, moins si la durée permise l'impose : 46 Mio au plus, pour tenir
-dans les 50 Mio d'un Moment public. Trois minutes : environ 2 Mbit/s.
+Film : 1280 × 720, 30 images par seconde, 4 Mbit/s au plus, moins si la durée permise l'impose : 29 Mio visés, pour tenir
+dans les 32 Mio que le pont prend d'un coup (`engine/pont/src/trame.rs`). Trois minutes : environ 1,3 Mbit/s ; cinq : 0,7,
+une image visiblement moins nette. À 50 Mio, la limite du serveur, ce serait 2 et 1,2 : à ouvrir dans le pont, par
+morceaux, si la qualité déçoit.
 
 ## 3. Coût
 
 - Environ 1 100 lignes natives et 220 en Dart, à réessayer sur de vrais téléphones à chaque nouvelle version des systèmes.
-- Un film en cours prend sa taille en mémoire, jusqu'à 46 Mio, et le double au moment de l'assembler. Un téléphone de
+- Un film en cours prend sa taille en mémoire, jusqu'à 30 Mio environ, et le double au moment de l'assembler. Un téléphone de
   2 Gio peut tuer l'app : le film est perdu, rien ne reste sur le disque.
 - Une vidéo de conversation arrive d'elle-même, comme une photo, jusqu'à 50 Mio : cela compte sur un forfait. Celle d'un
   Moment public n'arrive que si elle est regardée.

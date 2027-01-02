@@ -101,9 +101,9 @@ void main() {
     expect((p.muet, p.film), (true, const Duration(milliseconds: 80)));
     expect(p.image, [0xFF, 0xD8]);
     expect(p.video, lue);
-    // Trois minutes tiennent dans ce qu'un Moment pèse au plus.
+    // Trois minutes tiennent dans ce que le pont prend d'un coup.
     final debit = recus.firstWhere((x) => x.$1 == 'filme').$2! as int;
-    expect((debit + 70000) * 180 ~/ 8, lessThan(50 << 20));
+    expect((debit + 70000) * 180 ~/ 8, lessThan(30 << 20));
 
     c.veille(true);
     await t.pump();
