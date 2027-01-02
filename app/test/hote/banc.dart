@@ -459,6 +459,9 @@ extension SansEcran on SourceMoteur {
       if ((c as Action)['ik'] == ik) c,
   ].firstOrNull;
   void reseauRevenu() => _hotes[this]!.dis('reseau');
+  void rouvre() => _hotes[this]!
+    ..dis('arriere')
+    ..dis('avant', const {'retour': 0});
 
   Future<Action> auMoteur(String quoi, [Action champs = const {}, Uint8List? o]) =>
       _hotes[this]!.demande(quoi, champs, o);

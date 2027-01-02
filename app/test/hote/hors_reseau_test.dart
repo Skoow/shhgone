@@ -27,7 +27,7 @@ void main() {
     expect(await s.compteLibre(nom), isTrue);
     await s.creeCompte(nom);
     await s.clefGardee();
-    await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom, 'compte $nom');
+    await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom && s.moi.id.length == 43, 'compte $nom');
     return s;
   }
 
@@ -45,6 +45,14 @@ void main() {
     }
     vers.releve();
     await attend(() => vers.demandes.any((d) => d.personne.id == de.moi.id), 'demande');
+  }
+
+  /// Retour au premier plan, une fois par seconde au plus : l'app relit ses canaux.
+  var vue = DateTime(0);
+  void rouvre(SourceMoteur s) {
+    if (DateTime.now().difference(vue).inSeconds < 1) return;
+    vue = DateTime.now();
+    s.rouvre();
   }
 
   List<String> textes(SourceMoteur s, String ik) => [
@@ -66,16 +74,17 @@ void main() {
     await amis(a, b);
     await amis(a, c);
     await amis(a, g);
-    await a.bloque(ig);
+    await a.auMoteur('bloquer', {'ik': ig});
     await attend(() => a.bloques.length == 1, 'bloquée');
     await a.ecris(ib, const Texte('avant'));
     await a.ecris(ib, const Texte('en trop'));
     await attend(() => textes(b, ia).length == 2, 'chez B');
 
-    Future<Publication> publie(SourceMoteur s, int x) =>
-        s.partageMoment(Photo(jpeg(List.filled(3000, x))), legende: '', instant: false, modifie: false, public: true);
-    expect(await publie(a, 1), Publication.faite);
-    expect(await publie(b, 2), Publication.faite);
+    final photo = Photo(photoSituee.readAsBytesSync());
+    Future<Publication> publie(SourceMoteur s) =>
+        s.partageMoment(photo, legende: '', instant: false, modifie: false, public: true);
+    expect(await publie(a), Publication.faite);
+    expect(await publie(b), Publication.faite);
     final vieux = a.mesMoments.single.id;
     a.chercheMoments(ib);
     await attend(() => a.momentsPublics(ib).isNotEmpty, 'Moment de B');
@@ -87,10 +96,10 @@ void main() {
     final canal = (await a.auMoteur('creer_canal', {'texte': 'Canal', 'minuteur': 3}))['ik']! as String;
     Action fiche(SourceMoteur s) => s.canal(canal)!;
     await a.auMoteur('lien_canal', {'ik': canal, 'oui': true});
-    await attend(() => fiche(a)['lien'] != null, 'lien');
+    await attend(() => fiche(a)['lien'] != null && fiche(a)['en_cours'] == false, 'lien');
     await b.auMoteur('entrer_canal', {'lien': fiche(a)['lien']});
     await attend(() {
-      a.reseauRevenu();
+      rouvre(a);
       return (fiche(a)['demandes']! as List).isNotEmpty;
     }, 'demande d’entrée');
     final entrant = ((fiche(a)['demandes']! as List).single as Action)['qui'];
@@ -111,11 +120,12 @@ void main() {
     expect(dites, isNot(contains(Suite.ratee)));
     await a.auMoteur('admettre_canal', {'ik': canal, 'qui': entrant, 'oui': true});
     expect(await a.signaleMoment(ib, a.momentsPublics(ib).single.id, Moment.enfant), isTrue);
-    expect(await publie(a, 3), Publication.gardee);
+    expect(await publie(a), Publication.gardee);
     expect(await a.effaceMoment(vieux), isTrue);
 
     a = await relance(a);
     await attend(() => a.discussions.any((x) => x.id == ib), 'ouverte sans réseau');
+    await attend(() => textes(a, ib).length == 2, 'fil relu');
     a.renommeGroupe(groupe, 'Groupe renommé');
     expect(await a.bloque(ic), isTrue);
     a.debloque(ig);
@@ -150,7 +160,7 @@ void main() {
     await attend(() => b.messages(ia).any((m) => m.reactions.isNotEmpty), 'réaction');
     await attend(() => b.discussion(groupe)?.nom == 'Groupe renommé', 'groupe renommé');
     await attend(() {
-      b.reseauRevenu();
+      rouvre(b);
       return fiche(b)['entre'] == true;
     }, 'entré au canal');
     f.releve();
@@ -158,16 +168,16 @@ void main() {
     await attend(() => dites.contains(Suite.refusee), 'compte introuvable : dit');
     await attend(() => a.bloques.length == 1 && a.bloques.single.$1.id == ic, 'bloqués');
     await attend(() => c.messages(ia).isEmpty, 'boîte fermée chez C');
-    b.chercheMoments(ia);
-    await attend(() {
-      b.chercheMoments(ia);
-      final l = b.momentsPublics(ia);
-      return l.length == 1 && l.single.id != vieux;
-    }, 'Moments');
-    await attend(() {
-      b.chercheMoments(ib);
-      return b.mesMoments.single.etat == EtatMoment.masque;
-    }, 'signalé');
+    // L'app ne redemande pas ceux d'un autre avant dix minutes.
+    List<Object?> vus;
+    do {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      vus = [
+        for (final x in (await b.auMoteur('moments', {'ik': ia}))['l']! as List) (x as Action)['m'],
+      ];
+    } while (vus.length != 1 || vus.single == vieux);
+    b.chercheMoments(ib);
+    await attend(() => b.mesMoments.singleOrNull?.etat == EtatMoment.masque, 'signalé');
     ici();
     expect(a.demandes, isEmpty);
     expect(e.contacts, isEmpty);
