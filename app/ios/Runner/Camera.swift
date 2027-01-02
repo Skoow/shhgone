@@ -21,6 +21,8 @@ final class Camera: NSObject {
   private var photo: FlutterResult?
   private var devant = false
   private var lampe = false
+  /// Endormie, elle ne se rallume que demandée : ni une photo ni un film en retard ne la rouvrent.
+  private var dort = false
 
   init(_ medias: Medias, _ textures: FlutterTextureRegistry, _ canal: FlutterMethodChannel) {
     (self.medias, self.textures, self.canal) = (medias, textures, canal)
@@ -29,7 +31,7 @@ final class Camera: NSObject {
     // L'app n'est plus à l'écran : caméra et micro coupés, même si le moteur de l'écran ne répond plus.
     NotificationCenter.default.addObserver(
       forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
-    ) { [weak self] _ in self?.fil.async { self?.eteins() } }
+    ) { [weak self] _ in self?.fil.async { self?.endors() } }
   }
 
   private func traite(_ appel: FlutterMethodCall, _ rend: @escaping FlutterResult) {
@@ -41,7 +43,7 @@ final class Camera: NSObject {
       e.n = textures.register(e)
       (ecran, devant, lampe) = (e, false, false)
       UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-      hors(fil, rend) { try self.allume() }
+      hors(fil, rend) { try self.reveille() }
     case "retourne":
       hors(fil, rend) {
         self.devant.toggle()
@@ -61,8 +63,8 @@ final class Camera: NSObject {
       let debit = appel.arguments as? Int ?? 0
       AVCaptureDevice.requestAccess(for: .audio) { son in hors(self.fil, rend) { try self.filme(debit, son) } }
     case "arrete": hors(fil, rend) { self.arrete() }
-    case "dors": hors(fil, rend) { self.eteins() }
-    case "reveille": hors(fil, rend) { try self.allume() }
+    case "dors": hors(fil, rend) { self.endors() }
+    case "reveille": hors(fil, rend) { try self.reveille() }
     case "ferme":
       ferme()
       rend(nil)
@@ -80,8 +82,19 @@ final class Camera: NSObject {
     }
   }
 
+  private func endors() {
+    dort = true
+    eteins()
+  }
+
+  private func reveille() throws {
+    dort = false
+    try allume()
+  }
+
   private func allume() throws {
     eteins()
+    guard !dort else { throw Refus() }
     guard let e = DispatchQueue.main.sync(execute: { self.ecran }) else { throw Refus() }
     let s = AVCaptureSession()
     let a = try AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: devant ? .front : .back).exige()

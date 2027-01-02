@@ -51,6 +51,9 @@ class Camera(
     private var devant = false
     private var lampe = false
 
+    /** Endormie, elle ne se rallume que demandée : ni une photo ni un film en retard ne la rouvrent. */
+    private var dort = false
+
     /** Comment le téléphone est tenu, même quand l'écran ne tourne pas. */
     @Volatile
     private var tenue = 0
@@ -75,7 +78,7 @@ class Camera(
                 lampe = false
                 niveau.enable()
                 activite.getSystemService(DisplayManager::class.java).registerDisplayListener(tourne, systeme)
-                activite.hors(fil, rend) { allumer() }
+                activite.hors(fil, rend) { reveiller() }
             }
             "retourne" -> activite.hors(fil, rend) {
                 devant = !devant
@@ -90,8 +93,8 @@ class Camera(
                 activite.hors(fil, rend) { filmer(appel.arguments as Int, son) }
             }
             "arrete" -> activite.hors(fil, rend) { arreter() }
-            "dors" -> activite.hors(fil, rend) { eteindre() }
-            "reveille" -> activite.hors(fil, rend) { allumer() }
+            "dors" -> activite.hors(fil, rend) { endormir() }
+            "reveille" -> activite.hors(fil, rend) { reveiller() }
             "ferme" -> {
                 fermer()
                 rend.success(null)
@@ -101,7 +104,17 @@ class Camera(
     }
 
     /** L'app n'est plus à l'écran : caméra et micro coupés, même si le moteur de l'écran ne répond plus. */
-    fun dors() = fil.execute { eteindre() }
+    fun dors() = fil.execute { endormir() }
+
+    private fun endormir() {
+        dort = true
+        eteindre()
+    }
+
+    private fun reveiller() {
+        dort = false
+        allumer()
+    }
 
     fun quitte() {
         // Sa texture part avec le moteur de l'écran.
@@ -133,6 +146,7 @@ class Camera(
     @SuppressLint("MissingPermission")
     private fun allumer() {
         eteindre()
+        check(!dort)
         val cote = if (devant) CameraMetadata.LENS_FACING_FRONT else CameraMetadata.LENS_FACING_BACK
         val ids = gestion.cameraIdList
         val id = ids.firstOrNull { gestion.getCameraCharacteristics(it)[CameraCharacteristics.LENS_FACING] == cote } ?: ids.first()

@@ -150,7 +150,6 @@ Future<void> _lecteur(Uint8List film, int dure) async {
   _verifie(await LecteurNatif.ouvre(Uint8List(5000)) == null, 'un faux film refusé');
 }
 
-/// Le téléphone d'essai est tenu debout.
 Future<void> _camera() async {
   _verifie(await CameraNative.permet(), 'caméra permise');
   final c = await CameraNative.ouvre(const Duration(minutes: 3));
@@ -163,7 +162,8 @@ Future<void> _camera() async {
   for (final ou in ['dos', 'devant']) {
     final o = (await c.photo())!.image!, i = await decodeImageFromList(o);
     _verifie(!String.fromCharCodes(o.take(2000)).contains('Exif'), 'photo de $ou, ${i.width} x ${i.height}, sans Exif');
-    _verifie(i.height > i.width, 'photo debout');
+    final v = _taille();
+    _verifie(i.height > i.width == v.height > v.width, 'photo tournée comme la visée, $v');
     c.retourne();
     await Future<void>.delayed(const Duration(seconds: 3));
   }
@@ -213,6 +213,17 @@ Future<bool> _refuse(Future<void> Function() f) async {
   } on PlatformException {
     return true;
   }
+}
+
+/// La scène visée, une fois remise droite.
+Size _taille() {
+  late Size s;
+  _montre<RotatedBox>((r) {
+    final b = r.child! as SizedBox;
+    s = r.quarterTurns.isOdd ? Size(b.height!, b.width!) : Size(b.width!, b.height!);
+    return true;
+  });
+  return s;
 }
 
 bool _montre<T extends Widget>([bool Function(T)? oui]) {
