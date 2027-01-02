@@ -173,6 +173,8 @@ pub(super) struct Vif {
     pub manquants: Vec<(Jeton, Vec<u8>)>,
     pub demandes_dues: bool,
     pub marque_demandes: u64,
+    /// Toutes lues au moins une fois depuis l'ouverture.
+    pub demandes_lues: bool,
     pub demandes: BTreeMap<Jeton, DemandeCanal>,
     pub reponses_dues: bool,
     pub marque_reponses: u64,

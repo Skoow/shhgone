@@ -386,6 +386,35 @@ fn canal_face_au_serveur() {
     });
 }
 
+/// Accepté sans réseau, app tuée, rouverte avec le réseau : l'acceptation n'est pas perdue.
+#[test]
+fn acceptation_gardee_sans_reseau() {
+    let Some(mut m) = Monde::lancer() else { return };
+    let [a, b, _] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    let c = m.creer_canal(a, "canal");
+    let lien = m.lien_canal(a, c.ik);
+    m.faire(b.tel, "demande d'entrée", |demande| {
+        let entree = Vec::new();
+        de_canal(
+            b,
+            K::Demander {
+                demande,
+                lien,
+                entree,
+            },
+        )
+    });
+    let l = m.attendre_demande(a, c.ik, b);
+    m.tels[a.tel].couper();
+    while m.pas() {}
+    m.gerer(a, c.ik, vec![Geste::Accepter(l)]);
+    m.tuer_app(a.tel);
+    m.attendre("entré", |m| {
+        m.rouvrir(b);
+        m.fiche_canal(b, c.ik).is_some_and(|f| f.entre)
+    });
+}
+
 fn c_ik(m: &Monde, v: Voix) -> Ik {
     *m.canaux(v).canaux().next().unwrap()
 }

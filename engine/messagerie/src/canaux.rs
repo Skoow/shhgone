@@ -1470,6 +1470,12 @@ fn administrer(
         let l = *l;
         return envoyer(e, SurCanal::RefuserDemande, &l, Pas::Refuser(l), out);
     }
+    // App relancée : les demandes acceptées sont encore à relire.
+    let connue = |g: &Geste| !matches!(g, Geste::Accepter(l) if !e.vif.demandes.contains_key(l));
+    if !e.vif.demandes_lues && e.en_vol.is_none() && !e.gestes.iter().all(connue) {
+        let apres = e.vif.marque_demandes.to_be_bytes();
+        return lire(e, 3, &apres, Pas::Demandes, out);
+    }
     let alerte = e.vif.ecarts >= INCONNUES;
     let liste = e.vif.fiches.as_ref().is_some_and(|f| f.0 == n);
     let perdue = e.cle(v).is_none();
@@ -2288,6 +2294,7 @@ fn demandes(e: &mut Etat, d: &[u8], out: &mut Vec<Sortie>) {
         n += 1;
     }
     e.vif.demandes_dues = n == PAGE_DEMANDES;
+    e.vif.demandes_lues |= n < PAGE_DEMANDES;
     if n > 0 {
         e.sale = true;
         out.push(Sortie::Action(Action::Groupe { ik: *e.c.id() }));
