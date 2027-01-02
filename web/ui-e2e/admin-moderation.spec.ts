@@ -257,7 +257,7 @@ test("Moments signalés : l'image seulement si on la demande, trois décisions",
   db.close();
   await panneau.fermer();
   await srv.dispose();
-  await demarrer({ SHH_MOMENTS_PUBLICS: "1" });
+  await demarrer({ SHH_FICHIERS: "1", SHH_MOMENTS_PUBLICS: "1" });
   const danger = moment("martin_l", { motif: 5 });
   const retire = moment("ines_b", { video: true, motif: 8, etat: 3, conteste: 1 });
   const parti = moment("leo_b", { motif: 5, fin: 0 });
