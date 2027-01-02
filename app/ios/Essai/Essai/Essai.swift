@@ -19,7 +19,39 @@ final class Essai: XCTestCase {
     // La caméra, demandée même là où il n'y en a pas.
     touche(systeme.alerts.buttons["Allow"], systeme)
     XCTAssert(app.buttons["Créer un compte"].waitForExistence(timeout: 60))
+    abri()
     selecteur()
+  }
+
+  /// Là où la clé se tape, l'écran passe dans la toile protégée : il se touche encore, puis revient.
+  private func abri() {
+    touche(app.buttons["Se connecter"].firstMatch, app)
+    touche(app.buttons["Clé de récupération"].firstMatch, app)
+    sleep(2)
+    print("ESSAI : capture interdite, \(couleurs(CGRect(x: 0, y: 0, width: 1, height: 1)))")
+    let croix = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Fermer'")).allElementsBoundByIndex
+    guard let x = croix.first(where: { $0.frame.width < 80 }) else { return XCTFail("croix absente ;" + vu(app)) }
+    touche(x, app)
+    sleep(2)
+    XCTAssertEqual(croix.filter(\.exists).count, 0, "feuille restée ouverte")
+    let o = couleurs(CGRect(x: 0, y: 0, width: 1, height: 1))
+    print("ESSAI : écran revenu, \(o)")
+    XCTAssert(stride(from: 0, to: 36, by: 4).contains { o[$0..<$0 + 3].contains { $0 > 40 } }, "écran noir")
+    touche(app.buttons["Clé de récupération"].firstMatch, app)
+    sleep(1)
+  }
+
+  /// Neuf couleurs d'une [part] de l'écran tel qu'une capture le voit.
+  private func couleurs(_ part: CGRect) -> [UInt8] {
+    let i = XCUIScreen.main.screenshot().image.cgImage!
+    let (l, h) = (Double(i.width), Double(i.height))
+    var o = [UInt8](repeating: 0, count: 4 * 9)
+    let z = CGContext(
+      data: &o, width: 3, height: 3, bitsPerComponent: 8, bytesPerRow: 12, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let c = CGRect(x: part.minX * l, y: part.minY * h, width: part.width * l, height: part.height * h)
+    z.draw(i.cropping(to: c)!, in: CGRect(x: 0, y: 0, width: 3, height: 3))
+    return o
   }
 
   /// Dans le sélecteur d'apps, l'app est notre logo sur fond noir : rien de son contenu.
@@ -28,14 +60,8 @@ final class Essai: XCTestCase {
       forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
       withVelocity: .slow, thenHoldForDuration: 1)
     sleep(2)
-    let i = XCUIScreen.main.screenshot().image.cgImage!
-    var o = [UInt8](repeating: 0, count: 4 * 9)
-    let z = CGContext(
-      data: &o, width: 3, height: 3, bitsPerComponent: 8, bytesPerRow: 12, space: CGColorSpaceCreateDeviceRGB(),
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     // Le bas de la carte, là où l'app a ses boutons.
-    let (l, h) = (Double(i.width), Double(i.height))
-    z.draw(i.cropping(to: CGRect(x: l * 0.35, y: h * 0.58, width: l * 0.3, height: h * 0.1))!, in: CGRect(x: 0, y: 0, width: 3, height: 3))
+    let o = couleurs(CGRect(x: 0.35, y: 0.58, width: 0.3, height: 0.1))
     print("ESSAI : sélecteur, \(o)")
     for p in stride(from: 0, to: 36, by: 4) {
       for (x, voulu) in zip(o[p..<p + 3], [0, 0, 0]) where abs(Int(x) - voulu) > 12 {

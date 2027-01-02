@@ -32,40 +32,32 @@ final class Masque: UIView {
   }
 }
 
-/// L'écran dessiné dans la couche d'un champ de mot de passe : le système la laisse hors de toute image de l'écran, qui
-/// montre alors le [Masque], posé dessous. Rien d'officiel chez Apple : sans cette couche, l'écran reste tel quel.
+/// L'écran posé dans la toile d'un champ de mot de passe : le système la laisse hors de toute image de l'écran, qui
+/// montre alors le [Masque], posé dessous. Rien d'officiel chez Apple : sans cette toile, l'écran reste tel quel.
 final class Abri {
   private let champ = UITextField(), masque = Masque()
+  private lazy var toile: UIView? = {
+    champ.isSecureTextEntry = true
+    guard let t = champ.subviews.first else { return nil }
+    for v in t.subviews { v.removeFromSuperview() }
+    t.isUserInteractionEnabled = true
+    t.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    return t
+  }()
 
   func ferme(_ vue: UIView) {
-    guard masque.superview == nil, let sur = vue.superview else { return }
-    champ.isSecureTextEntry = true
-    champ.isUserInteractionEnabled = false
-    champ.frame = sur.bounds
-    guard let couche = champ.subviews.first?.layer ?? champ.layer.sublayers?.first else { return }
-    masque.frame = sur.bounds
-    sans {
-      sur.insertSubview(masque, belowSubview: vue)
-      sur.insertSubview(champ, aboveSubview: masque)
-      couche.frame = champ.bounds
-      couche.masksToBounds = false
-      couche.addSublayer(vue.layer)
+    guard let toile, masque.superview == nil, let sur = vue.superview else { return }
+    for v in [masque, toile] {
+      v.frame = sur.bounds
+      sur.insertSubview(v, belowSubview: vue)
     }
+    toile.addSubview(vue)
   }
 
   func ouvre(_ vue: UIView) {
-    guard masque.superview != nil, let sur = vue.superview else { return }
-    sans {
-      sur.layer.insertSublayer(vue.layer, above: champ.layer)
-      champ.removeFromSuperview()
-      masque.removeFromSuperview()
-    }
-  }
-
-  private func sans(_ fait: () -> Void) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    fait()
-    CATransaction.commit()
+    guard let toile, let sur = masque.superview else { return }
+    sur.insertSubview(vue, aboveSubview: toile)
+    toile.removeFromSuperview()
+    masque.removeFromSuperview()
   }
 }

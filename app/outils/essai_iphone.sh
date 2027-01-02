@@ -10,6 +10,7 @@ ok=0
 journal=$(mktemp)
 xcodebuild test -project ios/Essai/Essai.xcodeproj -scheme Essai -destination "id=$1" \
 	-derivedDataPath "$(mktemp -d)" >"$journal" 2>&1 || ok=$?
+grep 'ESSAI :' "$journal" || true
 [ "$ok" = 0 ] || sed -n '/Test Case/,$p' "$journal" | grep . | grep -vE 't = .*(Check|Capturing)' | head -400
 d=$(xcrun simctl get_app_container "$1" com.shhgone.app data)
 cat "$d/Library/Application Support/essai"
