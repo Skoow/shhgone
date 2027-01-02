@@ -1181,6 +1181,11 @@ impl Contacts {
         self.commun.prive()
     }
 
+    /// [`Self::prive`], ou ce que l'appareil garde, à montrer seulement.
+    pub(crate) fn prive_garde(&self) -> Option<&Prive> {
+        self.commun.prive_garde()
+    }
+
     /// Conversations du compte, une fois l'inscription faite.
     pub fn conversations(&self) -> Option<&Conversations> {
         self.premiere.conversations.as_ref()

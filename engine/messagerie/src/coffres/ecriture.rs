@@ -209,6 +209,11 @@ impl<T: Contenu> Coffre<T> {
         self.valeur.as_ref()
     }
 
+    /// [`Coffre::valeur`], ou ce que l'appareil garde tant que rien n'est lu : à montrer, jamais à modifier.
+    pub fn gardee(&self) -> Option<&T> {
+        self.valeur.as_ref().or(self.copie.as_ref())
+    }
+
     /// Numéro de [`Coffre::valeur`] ; 0 : rien de lu.
     pub fn version(&self) -> u64 {
         self.valeur.as_ref().map_or(0, |_| self.vu)

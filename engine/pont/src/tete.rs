@@ -685,8 +685,7 @@ impl Tete {
 
     /// Identités ajoutées du coffre.
     fn identites(&self) -> Vec<IdIdentite> {
-        let p = self.app.as_ref().and_then(App::contacts);
-        let p = p.and_then(contacts::Contacts::prive);
+        let p = self.app.as_ref().and_then(App::prive);
         p.map_or(Vec::new(), |p| p.identites.iter().map(|x| x.id).collect())
     }
 
@@ -1667,7 +1666,9 @@ impl Tete {
         let demande = self.lien.prendre().numero();
         let e = appels::geste(demande, quoi, self.soi, r)?;
         let ik: Ik = octets(r.mot("ik"))?;
-        let jeu = self.vu().and_then(|v| v.jeu());
+        // Aucun appel sans réseau.
+        let jeu = self.vu().filter(|v| v.conversations().is_some());
+        let jeu = jeu.and_then(|v| v.jeu());
         let mut l = jeu.iter().flat_map(|j| &j.contacts);
         if !l.any(|c| *c.ik() == ik && !c.hors()) {
             return Some(Err("refuse"));

@@ -8,7 +8,7 @@ use shhdrop_messagerie::Ik;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{App, Soi};
 use shhdrop_messagerie::coffres::{Bouclier, Duree, Jeu, Verrou};
-use shhdrop_messagerie::contacts::{Contacts, DemandeCanal, DemandeRecue};
+use shhdrop_messagerie::contacts::{DemandeCanal, DemandeRecue};
 use shhdrop_messagerie::conversations::liens::LienVu;
 use shhdrop_messagerie::conversations::{Conversations, Remise, Sortante};
 use shhdrop_messagerie::discussions::{
@@ -48,13 +48,13 @@ impl<'a> Vu<'a> {
     }
 
     pub fn jeu(self) -> Option<&'a Jeu> {
-        self.app.contacts()?.prive()?.jeu(self.soi)
+        self.app.prive()?.jeu(self.soi)
     }
 
     fn pseudo(self) -> Option<&'a str> {
         match self.soi {
             None => self.app.profil().map(|p| &*p.pseudo),
-            Some(id) => Some(&self.app.contacts()?.prive()?.ajoutee(id)?.pseudo),
+            Some(id) => Some(&self.app.prive()?.ajoutee(id)?.pseudo),
         }
     }
 }
@@ -66,8 +66,7 @@ pub fn identites(app: &App, soi: Soi) -> Value {
         let l = d.map_or(Vec::new(), Discussions::liste);
         l.iter().map(|r| r.non_lus).sum::<usize>()
     };
-    let l = app.contacts().and_then(Contacts::prive);
-    let l = l.into_iter().flat_map(|p| &p.identites).map(|x| {
+    let l = app.prive().into_iter().flat_map(|p| &p.identites).map(|x| {
         let fin = match x.duree {
             Duree::Fixe => None,
             Duree::Jetable { fin } => Some(fin),
@@ -99,8 +98,7 @@ pub fn demande(d: &DemandeRecue, groupes: &Groupes) -> Value {
 
 /// Contacts, demandes envoyées, bloqués, discussions. `membres` : le canal dont l'écran montre les membres.
 pub fn compte(app: Vu, groupes: &Groupes, membres: Option<&Ik>, maintenant: u64) -> Value {
-    let contacts = app.app.contacts();
-    let prive = contacts.and_then(|c| c.prive());
+    let prive = app.app.prive();
     let conv = app.conversations();
     let jeu = app.jeu();
     let connus = jeu.map_or(&[][..], |j| &j.contacts);

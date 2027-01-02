@@ -434,6 +434,16 @@ impl App {
         noms?.get(ik).map(String::as_str)
     }
 
+    /// Coffre privé à montrer : lu en dernier, ou celui que l'appareil garde, sans réseau, si l'heure est exacte.
+    pub fn prive(&self) -> Option<&Prive> {
+        let garde = || self.depart.as_ref()?.prive.gardee();
+        let p = self
+            .contacts
+            .as_ref()
+            .map_or_else(garde, Contacts::prive_garde);
+        p.filter(|_| self.ecart > 0)
+    }
+
     /// Contacts, une fois le profil lu : coffre privé, conversations, QR, code de sécurité.
     pub fn contacts(&self) -> Option<&Contacts> {
         self.contacts.as_ref()
@@ -522,7 +532,7 @@ impl App {
     }
 
     fn au_coffre(&self, identite: Soi, ik: &Ik) -> Option<&Bouclier> {
-        let l = &self.contacts.as_ref()?.prive()?.jeu(identite)?.contacts;
+        let l = &self.prive()?.jeu(identite)?.contacts;
         l.iter().find(|c| c.ik() == ik)?.bouclier()
     }
 

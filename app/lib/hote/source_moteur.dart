@@ -254,6 +254,8 @@ class SourceMoteur extends SansMoteur {
       _aGarder = null;
       _communsAGarder = false;
       _communs = Communs();
+      _soi = '';
+      _identites = const {};
       _vide();
       // Verrouillé, un téléchargement continue ; déconnecté, il n'en reste rien.
       if (_porte == Porte.bienvenue) _enCours.toList().forEach(_jette);

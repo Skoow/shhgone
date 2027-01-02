@@ -208,4 +208,66 @@ void main() {
     a.choisisIdentite(a.identites[1].personne.compte);
     await attend(() => a.moi.nom == 'Travail', 'montrée');
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test(
+    'relancée sans réseau : contacts, bloqués et identités se lisent, et rien après « Se déconnecter »',
+    skip: sauf,
+    () async {
+      final srv = await Serveur.lance();
+      addTearDown(srv.ferme);
+      final tel = [for (var i = 0; i < 3; i++) await TelephoneEssai.allume(srv)];
+      for (final t in tel) {
+        addTearDown(t.eteins);
+      }
+      Future<SourceMoteur> ouvre(TelephoneEssai t) =>
+          ouvreEssai(site: srv.site, plateforme: t, bibliotheque: pont, essais: true);
+      var a = await ouvre(tel[0]);
+      final b = await ouvre(tel[1]), c = await ouvre(tel[2]);
+      addTearDown(b.ferme);
+      addTearDown(c.ferme);
+      for (final (s, nom) in [(a, 'alice_h'), (b, 'bruno_h'), (c, 'carla_h')]) {
+        expect(await s.compteLibre(nom), isTrue);
+        await s.creeCompte(nom);
+        await s.clefGardee();
+        await attend(() => s.porte == Porte.ouverte && s.moi.compte == nom && s.moi.id != 'moi', 'compte $nom');
+      }
+      await amis(a, b);
+      await amis(a, c);
+      final ib = b.moi.id, ia = a.moi.id;
+      expect(await a.bloque(c.moi.id), isTrue);
+      await a.ecris(ib, const Texte('par alice'));
+      await attend(() => b.messages(ia).any((m) => m.contenu is Texte), 'chez B');
+      a.creeIdentite('Travail');
+      await attend(() => a.moi.nom == 'Travail' && a.moi.id != 'moi', 'identité créée');
+      await amis(a, b);
+      final travail = a.moi;
+      await a.ecris(ib, const Texte('de travail'));
+      await attend(() => b.messages(travail.id).any((m) => m.contenu is Texte), 'chez B');
+      a.choisisIdentite('alice_h');
+      await attend(() => a.moi.id == ia, 'première montrée');
+
+      // L'ouverture sans réseau demande la passkey déjà lue une fois.
+      await a.prouve();
+      await a.ferme();
+      await srv.tue();
+      srv.coupe();
+      a = await ouvre(tel[0]);
+      addTearDown(() => a.ferme());
+      await attend(() => a.porte == Porte.verrouillee, 'relancée');
+      expect([...a.contacts, ...a.bloques], isEmpty, reason: 'rien avant la passkey');
+      expect(await a.entre(), Connexion.ouverte);
+      await attend(() => a.discussions.isNotEmpty, 'ouverte sans réseau');
+      expect([for (final p in a.contacts) (p.id, p.nom)], [(ib, 'bruno_h')]);
+      expect([for (final (p, _) in a.bloques) p.nom], ['carla_h']);
+      expect([for (final i in a.identites) i.personne.nom], ['alice_h', 'Travail']);
+      a.choisisIdentite(travail.compte);
+      await attend(() => a.messages(ib).any((m) => m.contenu is Texte), 'fil de la seconde');
+      expect(a.contacts.single.id, ib);
+
+      a.deconnecte();
+      await attend(() => a.porte == Porte.bienvenue, 'déconnectée');
+      expect((a.contacts.length, a.identites.length), (0, 1));
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 }

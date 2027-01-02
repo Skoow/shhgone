@@ -161,6 +161,10 @@ impl Commun {
         self.coffre.valeur()
     }
 
+    pub fn prive_garde(&self) -> Option<&Prive> {
+        self.coffre.gardee()
+    }
+
     /// Jeu de l'identité `id` (aucune : la première), s'il est au coffre.
     pub fn jeu(&self, id: Option<IdIdentite>) -> Option<&Jeu> {
         self.prive()?.jeu(id)
