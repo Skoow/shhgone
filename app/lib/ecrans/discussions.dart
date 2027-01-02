@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/compte_fini.dart';
 import '../commun/annonce.dart';
 import '../commun/barre.dart';
 import '../commun/categorie.dart';
@@ -8,6 +7,7 @@ import '../commun/champ.dart';
 import '../commun/composants.dart';
 import '../commun/donnees.dart';
 import '../commun/page.dart';
+import '../commun/session_finie.dart';
 import '../modele/modele.dart';
 import '../modele/source.dart';
 import '../theme/couleurs.dart';
@@ -21,6 +21,7 @@ import 'effacer.dart';
 import 'ligne_discussion.dart';
 import 'liste_discussions.dart';
 import 'nouveau.dart';
+import 'compte_fini.dart';
 
 class EcranDiscussions extends StatefulWidget {
   const EcranDiscussions({super.key, this.choisit = false, required this.onFini});
@@ -136,7 +137,7 @@ class _EcranDiscussionsState extends State<EcranDiscussions> {
         choisit,
         Column(
           children: [
-            CompteFini(reconnecte: () => _reconnecte(context)),
+            SessionFinie(reconnecte: () => _reconnecte(context)),
             BarreCategories(
               categories: cats,
               choisie: _rang,

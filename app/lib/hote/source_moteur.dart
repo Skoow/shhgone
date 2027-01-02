@@ -260,11 +260,12 @@ class SourceMoteur extends SansMoteur {
     final b = v['banni'] as Action?;
     banni = b == null
         ? null
-        : (
-            numero: b['numero']! as String,
-            motif: _motifs[(b['motif']! as int) - 1],
-            fin: DateTime.tryParse(b['efface'] as String? ?? ''),
-          );
+        : (motif: _motifs[(b['motif']! as int) - 1], fin: DateTime.tryParse(b['efface'] as String? ?? ''));
+    _finBanni?.cancel();
+    // Seulement le jour venu sous nos yeux : un serveur piraté qui daterait d'hier ne déconnecte personne.
+    if (banni?.fin?.difference(maintenant) case final d? when _porte != Porte.bienvenue && !d.isNegative) {
+      _finBanni = Timer(d, deconnecte);
+    }
     if (_porte != Porte.ouverte) {
       _aGarder?.cancel();
       _aGarder = null;
@@ -342,6 +343,7 @@ class SourceMoteur extends SansMoteur {
 
   @override
   Bannissement? banni;
+  Timer? _finBanni;
 
   /// Motif d'un bannissement, de 1 à 10 (conception du compte §21.10.1).
   static const _motifs = [

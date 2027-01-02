@@ -8,6 +8,7 @@ import 'commun/composants.dart';
 import 'commun/donnees.dart';
 import 'commun/route.dart';
 import 'ecrans/appel.dart';
+import 'ecrans/compte_fini.dart';
 import 'ecrans/coquille.dart';
 import 'ecrans/entree.dart';
 import 'ecrans/ouverture.dart';
@@ -33,6 +34,7 @@ class App extends StatelessWidget {
                 accueil: const _Accueil(),
                 direct: true,
                 voile: Donnees.of(x).voilee,
+                fini: Donnees.of(x).compteFini,
               ),
             ),
           );
@@ -53,13 +55,22 @@ class _Accueil extends StatelessWidget {
 }
 
 class _Cadre extends StatefulWidget {
-  const _Cadre({required this.reglages, required this.accueil, this.direct = false, this.voile = false});
+  const _Cadre({
+    required this.reglages,
+    required this.accueil,
+    this.direct = false,
+    this.voile = false,
+    this.fini = false,
+  });
 
   /// Vrai avec une source : les appels passent au-dessus des pages.
   final bool direct;
 
   /// Couvre les pages, sans les fermer.
   final bool voile;
+
+  /// Une page à la place de toutes les autres, qui se ferment.
+  final bool fini;
   final Reglages reglages;
   final Widget accueil;
 
@@ -131,7 +142,11 @@ class _CadreState extends State<_Cadre> {
                   children: [
                     ExcludeSemantics(
                       excluding: widget.voile,
-                      child: widget.direct ? Direct(nav: _nav, child: pages!) : pages,
+                      child: widget.fini
+                          ? const EcranCompteFini()
+                          : widget.direct
+                          ? Direct(nav: _nav, child: pages!)
+                          : pages,
                     ),
                     if (widget.voile) const EcranOuverture(),
                   ],

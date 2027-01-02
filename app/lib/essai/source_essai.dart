@@ -2317,7 +2317,7 @@ class SourceEssai extends Source {
 class CameraEssai implements Camera {
   CameraEssai(this.prete, {this.muet = false});
   final bool muet;
-  var enVeille = false;
+  var enVeille = false, fermee = false;
   final Future<void>? prete;
   final _face = ValueNotifier(false);
   Timer? _temps;
@@ -2355,6 +2355,7 @@ class CameraEssai implements Camera {
     _temps?.cancel();
     _face.dispose();
     lampe.dispose();
+    fermee = true;
   }
 }
 

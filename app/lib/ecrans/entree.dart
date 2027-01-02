@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import '../commun/compte_fini.dart';
 import '../commun/annonce.dart';
 import '../commun/avatar.dart';
 import '../commun/composants.dart';
@@ -18,6 +17,7 @@ import '../theme/icones.dart';
 import 'clef.dart';
 import 'guide.dart';
 import 'nom_compte.dart';
+import 'compte_fini.dart';
 
 const _phrases = [
   'Parler librement.',

@@ -77,21 +77,53 @@ void main() {
   testWidgets('un compte banni le lit dès la connexion', (t) async {
     final s = await ouvre(t);
     await ecrans['bienvenue']!(t);
-    s.banni = (numero: 'B-7K2M', motif: 'Arnaque', fin: s.maintenant.add(const Duration(days: 30)));
+    s.banni = (motif: 'Arnaque', fin: s.maintenant.add(const Duration(days: 30)));
     await touche(t, 'Se connecter');
     await touche(t, find.textContaining('Face ID').hitTestable());
     expect(s.porte, isNot(Porte.ouverte));
-    expect(find.textContaining('B-7K2M', findRichText: true), findsOne);
+    expect(find.textContaining('Arnaque', findRichText: true), findsOne);
   });
 
   testWidgets('un compte banni le lit aussi par la clé de récupération', (t) async {
     final s = await ouvre(t);
     await ecrans['avecle']!(t);
-    s.banni = (numero: 'B-7K2M', motif: 'Arnaque', fin: null);
+    s.banni = (motif: 'Arnaque', fin: null);
     await t.enterText(find.byType(EditableText).first, 'aaaa-bbbb-cccc-dddd-eeee-ffff-gggg-hhhh');
     await pose(t);
     await touche(t, find.text('Continuer').hitTestable());
-    expect(find.textContaining('B-7K2M', findRichText: true), findsOne);
+    expect(find.textContaining('Arnaque', findRichText: true), findsOne);
+  });
+
+  testWidgets('compte fini : une page seule, tout le reste fermé, puis un autre compte', (t) async {
+    for (final banni in [false, true]) {
+      final s = await ouvre(t);
+      await discussion(t, 'Lina');
+      await touche(t, 'Appareil photo');
+      final camera = s.appareil!;
+      if (banni) {
+        s.banni = (motif: 'Arnaque', fin: s.maintenant.add(const Duration(days: 6)));
+      } else {
+        s.sansCompte = true;
+      }
+      s.coupeReseau(true);
+      await pose(t);
+      expect(find.text(banni ? 'Compte banni' : "Ce compte n'existe plus"), findsOne);
+      expect(camera.fermee, true);
+      // Ni derrière, ni pour le lecteur d'écran.
+      for (final x in ['Lina', 'Vers 20 h', 'Discussions', 'Réglages', 'Contester', '@shhgone.com']) {
+        expect(find.textContaining(x, findRichText: true, skipOffstage: false), findsNothing, reason: x);
+      }
+      s.arriveMessage('lina', const Texte('Encore là'));
+      await pose(t);
+      expect(find.textContaining('Encore là', findRichText: true, skipOffstage: false), findsNothing);
+      expect(find.text('Recréer un compte'), banni ? findsNothing : findsOne);
+      if (banni) s.avance(const Duration(days: 7));
+      s.coupeReseau(false);
+      await pose(t);
+      await touche(t, find.text('Recréer un compte'));
+      expect(s.porte, Porte.bienvenue);
+      expect(find.text('Se connecter'), findsOne);
+    }
   });
 
   testWidgets('une session finie le dit une fois le réseau là, et se rouvre', (t) async {

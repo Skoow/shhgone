@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../commun/compte_fini.dart';
 import '../commun/demande.dart';
 import '../commun/feuille.dart';
 import '../commun/page.dart';
@@ -74,14 +73,6 @@ class EcranAPropos extends StatelessWidget {
                 'OpenMLS : MIT. RustCrypto : MIT ou Apache 2.0. hpke-rs : MPL 2.0. blind-rsa-signatures : MIT',
               ),
             ]),
-          ),
-          Ligne(
-            'chat-text',
-            'Nous écrire',
-            valeur: adresseContact,
-            onTap: () {
-              copieMot(context, adresseContact, 'Adresse copiée');
-            },
           ),
         ]),
       ],

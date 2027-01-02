@@ -131,7 +131,6 @@ final Map<String, Chemin> ecrans = {
       ..sansCompte = true
       ..coupeReseau(false);
     await pose(t);
-    await touche(t, find.text("Ce compte n'existe plus"));
   },
   for (final o in const ['Contacts', 'Appels', 'Carte'])
     'sansreseau${o.toLowerCase()}': (t) async {
@@ -146,10 +145,9 @@ final Map<String, Chemin> ecrans = {
   },
   'banni': (t) async {
     source(t)
-      ..banni = (numero: 'B-7KQ2-M9XA-00001', motif: 'Arnaque', fin: DateTime(2027, 1, 3))
+      ..banni = (motif: 'Arnaque', fin: DateTime(2027, 1, 3))
       ..coupeReseau(false);
     await pose(t);
-    await touche(t, find.text('Compte banni'));
   },
   'contacts': (t) => onglet(t, 'Contacts'),
   'carte': (t) => onglet(t, 'Carte'),

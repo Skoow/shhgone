@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import '../commun/abri.dart';
 import '../commun/annonce.dart';
 import '../commun/champ.dart';
-import '../commun/compte_fini.dart';
 import '../commun/composants.dart';
 import '../commun/copie.dart';
 import '../commun/demande.dart';
@@ -19,6 +18,7 @@ import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import '../theme/oklch.dart';
+import 'compte_fini.dart';
 
 /// Montre une clé de récupération neuve, et vérifie qu'elle est gardée.
 Future<void> montreClef(BuildContext context, String clef, {bool confirmee = true}) => feuille(

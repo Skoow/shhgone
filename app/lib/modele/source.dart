@@ -99,8 +99,8 @@ enum Fonction {
 /// [tardive] : fait après avoir été dit raté. [enAppel] : refusé tant qu'un appel est en cours.
 enum Suite { attente, faite, ratee, tardive, enAppel }
 
-/// [numero] : à donner pour contester ; [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
-typedef Bannissement = ({String numero, String motif, DateTime? fin});
+/// [fin] : le jour où le compte est effacé, rien s'il l'est déjà.
+typedef Bannissement = ({String motif, DateTime? fin});
 
 /// Tout ce que les écrans lisent et demandent. Le moteur le fournit ; `essai/` le joue en mémoire.
 /// Les écrans n'écrivent rien eux-mêmes : ils demandent, puis relisent quand la source prévient.
@@ -120,6 +120,9 @@ abstract class Source extends ChangeNotifier {
 
   /// Rien : pas banni.
   Bannissement? get banni => null;
+
+  /// Plus rien de ce compte ne se montre.
+  bool get compteFini => porte != Porte.bienvenue && (banni != null || sansCompte);
 
   /// Appelé pour un geste sans écran à lui : s'il tarde, puis quand il est fait ou raté.
   void Function(Suite)? suite;
